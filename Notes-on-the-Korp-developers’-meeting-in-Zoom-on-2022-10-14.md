@@ -51,7 +51,7 @@
 - Martin M.: Shibboleth future is uncertain because of no API access, so Kielipankki is moving to [OpenID Connect](https://openid.net/connect/), which also uses JWTs.
 - Martin M. described the solution of Kielipankki, with authorization via the [Language Bank Rights](https://lbr.csc.fi) service.
 - Maria: Mink API uses tokens.
-- Maria: Korp should be able to use different logging solutions.
+- Maria: Korp should be able to use different login solutions.
 - Martin M: We should support OpenID Connect, which would also be a good thing from the CLARIN point of view.
 - Martin. H has split the authentication and authorization parts of the Korp backend into plugins.
 - It was agreed that we should collaborate more on authentication issues in the future.
