@@ -12,47 +12,49 @@
 
 ## Features (branches) to be merged
 
-1.  DONE `f-boolean-params`
+-   Note that – perhaps somewhat confusingly – branch names beginning with `f-` are based on the previous Korp version 8.0.1, whereas those beginning with `t-` have been (or are being) ported to 8.2.
+
+1.  _(In review)_ `t-boolean-params`
 
     -   Done except for testing and the pull request
 
-2.  DONE `f-config-db-charset`
+2.  _(In review)_ `t-config-db-charset`
 
     -   Done except for testing and the pull request
 
-3.  CANCELLED `f-config-db-collate-lemgram`
+3.  _(Not needed)_ `f-config-db-collate-lemgram`
 
     -   This is no longer needed, as Korp now relies on the database definition using the correct collation
 
-4.  DONE `f-config-sort-corpora`
+4.  _(In review)_ `t-config-sort-corpora`
 
     -   Done except for testing and the pull request
 
-5.  DONE `f-custom-response`
+5.  _(In review)_ `t-custom-response`
 
-    -   Required by `f-pluginlib`
+    -   Required by `t-pluginlib`
     -   Done except for testing and the pull request
 
-6.  CANCELLED `f-extract-get-protected-corpora`
+6.  _(Not needed)_ `f-extract-get-protected-corpora`
 
     -   Modified by `f-pluginlib`
     -   In Språkbanken’s code, this has now been moved to the authentication plugin, but `utils.py` contains `get_protected_corpora`, which in turn calls `authorizer.get_protected_corpora`. `authorizer` is an instance of abstract class `Authorizer`, for which a concrete subclass is defined in the authentication plugin `sbauth`.
     -   It would thus appear that this change need not be ported but the authentication/authorization plugin will need to be adapted appropriately.
 
-7.  NEXT `f-pluginlib`
+7.  _(In progress)_ `t-pluginlib`
 
     -   By far, the largest feature and the one to require most work
     -   Required changes
-        -   Rename the `korppluginlib` package to `korp.pluginlib`
+        -   _(Done)_ Rename the `korppluginlib` package to `korp.pluginlib`
             -   Also remove prefix `Korp` from `KorpEndpointPlugin` and `KorpCallbackPlugin`
-        -   Move hook points to the respective view modules
-        -   Make endpoint plugins work with the new module organization
+        -   _(In progress)_ Move hook points to the respective view modules
+        -   _(Done)_ Make endpoint plugins work with the new module organization
             -   Consolidate with Martin Hammarstedt’s simple plugin approach, so that both approaches can be supported
-        -   Change accessing configuration variables
+        -   _(Done)_ Change accessing configuration variables
             -   Maybe allow configuration in `PLUGINS_CONFIG["pluginnname"]` and `PLUGINS["pluginname"][1]` in the global config, removing support for `PLUGIN_CONFIG_PLUGINNAME` and module `pluginname.config`
                 -   Copy values from the other places to `PLUGINS_CONFIG["pluginnname"]`
             -   Only support `dict`-like access: remove support for namespaces
-        -   For endpoint plugins, convert to using additional decorators instead of an implicit `@main_handler` (added in @plugin.route) and passing the rest as arguments to `@plugin.route`
+        -   _(Done)_ For endpoint plugins, convert to using additional decorators instead of an implicit `@main_handler` (added in @plugin.route) and passing the rest as arguments to `@plugin.route`
         -   Change access to global variables: they can now be imported from modules
             -   In fact, this is in the plugins themselves, not in `pluginlib`
     -   Plan
@@ -60,37 +62,45 @@
         -   Then add hook points
         -   How to implement changes gradually so that the intermediate stages also work, and in which order?
 
-8.  WAITING `f-report-undefined-corpora`
+8.  _(Waiting)_ `t-report-undefined-corpora`
 
     -   This has been done except for amending the API specification and creating a pull request
 
-9.  TODO `f-corpusconfig-attrlist-presets`
+9.  _(Todo)_ `t-corpusconfig-attrlist-presets`
 
-10. TODO `f-corpusconfig-subdir-templates`
+10. _(Todo)_ `t-corpusconfig-subdir-templates`
 
 
 ## Features not yet ported to Korp backend 8
 
-1.  Double contexts
+1.  _(Todo)_ Secondary contexts
+
+2.  _(Todo)_ [`korp_download.cgi`](https://github.com/CSCfi/Kielipankki-korp-backend/blob/master-v2.8/korp_download.cgi) and the [`korpexport`](https://github.com/CSCfi/Kielipankki-korp-backend/tree/master-v2.8/korpexport) package
+
+    -  The functionality should be ported as an endpoint plugin.
+    -  This is still a CGI script written in Python 2.7.
 
 
 ## Plugins
 
 1.  General
 
-    -  Import the required symbols from `korp.util` instead of `pluginlib.app_globals`
-    -  Change configuration access: `config.VAR` -> `app.config["VAR"]̃` or the like
+    -  The plugin facility (`korp.pluginlib`) needs to be fully ported before before porting the plugins.
+    -  Rename `korppluginlib` -> `korp.pluginlib` and classes where appropriate.
+    -  Import the required symbols from `korp.util` instead of `pluginlib.app_globals`.
+    -  Change configuration access: `config.VAR` -> `app.config["VAR"]̃` or the like.
+    -  For view functions in endpoint plugins, use usual decorator syntax.
 
-2.  TODO `charcoder`
+2.  _(Todo)_ `charcoder`
 
-3.  TODO `contenthider`
+3.  _(Todo)_ `contenthider`
 
-4.  TODO `lemgramcompleter`
+4.  _(Todo)_ `lemgramcompleter`
 
-5.  TODO `logger`
+5.  _(Todo)_ `logger`
 
-6.  TODO `protectedcorporadb`
+6.  _(Todo)_ `protectedcorporadb`
 
-7.  TODO `shibauth`
+7.  _(Todo)_ `shibauth`
 
     -   It would be good to be able to consolidate this with Språkbanken’s plugin for Shibboleth authentication if possible.
