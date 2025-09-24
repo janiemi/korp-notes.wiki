@@ -10,7 +10,7 @@ The [Kielipankki-korp-backend repository](https://github.com/CSCfi/Kielipankki-k
 - `master`: main
 - `dev`: development
 - `master-v2.8`: the old Korp backend version used in Kielipankki that still contains some features missing from `master`
-- `f-*`, `t-*`, `fix-*`: feature or topic and bugfix branches for individual features and bugfixed, eventually to be passed to Språkbanken via pull requests
+- `f-*`, `t-*`, `fix-*`: feature or topic and bugfix branches for individual features and bugfixes, eventually to be passed to Språkbanken via pull requests
 - `authserver/master`: authentication server main branch
 - `plugins/*`: individual backend plugins
 - `plugins/master`: a merge of the individual plugins (`plugins/dev` can also be used first)
@@ -27,7 +27,7 @@ The [Kielipankki-korp-frontend repository](https://github.com/CSCfi/Kielipankki-
 - `master`: main
 - `dev`: development
 - `master-v5`: the old Korp frontend version used in Kielipankki that still contains some features missing from `master`
-- `f-*`, `t-*`, `fix-*`: feature or topic and bugfix branches for individual features and bugfixed, eventually to be passed to Språkbanken via pull requests
+- `f-*`, `t-*`, `fix-*`: feature or topic and bugfix branches for individual features and bugfixes, eventually to be passed to Språkbanken via pull requests
 - `config/master`: frontend (corpus) configuration in production
 - `config/*`: frontend (corpus) configuration for individual corpora in testing, before merging to `config/master`
 - `news/master`: news items shown on the Korp newsdesk (and a script for compiling them to JSON)
