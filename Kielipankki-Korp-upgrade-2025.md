@@ -1,0 +1,111 @@
+# Kielipankki Korp upgrade 2025/2026: notes and tasks
+
+
+- Names and terminology used on this and related pages:
+    - _Kielipankki_ = [The Language Bank of Finland](https://www.kielipankki.fi/language-bank/)
+    - _Språkbanken_ = [Språkbanken Text](https://spraakbanken.gu.se/en)
+    - _PR_ = GitHub pull request
+
+
+## Current state as of September 2025
+
+- As of autumn 2025, the [Kielipankki Korp](https://www.kielipankki.fi/korp) is based on Språkbanken’s Korp roughly as it was in February 2022, but with many modifications or additions of our own.
+
+- Both the backend and the frontend at Språkbanken have changed significantly since then, although the changes are more of a technical nature. The current version has few new features visible to the user, but the UI has a few changes.
+
+- The Kielipankki additions make it difficult and laborious to keep up to date with Språkbanken’s Korp, as they need to be ported to each new version that is taken into use.
+
+
+## Goals
+
+- The Kielipankki Korp should use the same codebase as Språkbanken’s Korp, with differences implemented in the configuration.
+    - This should significantly reduce the work needed to keep the Kielipankki Korp up-to-date.
+    - It should also make it simpler for us to contribute features to the common codebase.
+    - In general, the default behaviour without a specific configuration should be that of Språkbanken. However, Språkbanken also wish to reduce the amount of Språkbanken-specific code in the main codebase.
+    - This could also mean that the Kielipankki-korp-backend and Kielipankki-korp-frontend repositories would mainly be used as forks of Språkbanken’s repositories, with topic branches for pull requests but optimally without long-running branches diverging from Språkbanken’s code.
+
+- A preliminary version of the new Kielipankki Korp should be publicly available by the end of the year 2025 and as the production Korp in spring 2026.
+    - This version might still lack some features in the current production Korp.
+
+
+## Tasks
+
+- To achieve the goals, we should port or re-implement our modifications and additions feature by feature on top of Språkbanken’s Korp code and create pull requests for them to Språkbanken.
+
+- In general, it would make sense to do the backend tasks before the frontend ones.
+    - The new frontend requires the new backend, whereas the new backend could probably be used with the old frontend (perhaps with minor changes).
+    - The frontend is currently also being actively developed, unlike the backend, so it would probably be better to take a later state of the frontend as the basis of our development.
+
+- Tasks can be divided into a couple of groups, listed below.
+
+
+### Backend
+
+- [Backend tasks listed in some detail.](https://github.com/janiemi/korp-notes/wiki/Kielipankki-Korp-backend-upgrade,-autumn-2025)
+
+
+### Frontend
+
+- [Frontend tasks are listed in some detail.](https://github.com/janiemi/korp-notes/wiki/Kielipankki-Korp-frontend-upgrade,-autumn-2025)
+
+
+### Corpus configurations
+
+- The current frontend JavaScript corpus configurations need to be converted to backend YAML configurations. The configurations are needed by the current frontend.
+
+- YAML configurations for Kielipankki corpora (as of 2025-05-20) are currently in the [`corpusconfigs/future` branch](https://github.com/CSCfi/Kielipankki-korp-backend/tree/corpusconfigs/future) of Kielipankki-korp-backend, but they will probably be moved to a repository of their own.
+
+- A conversion script from JavaScript to YAML corpus configurations is currently [here](https://github.com/CSCfi/Kielipankki-korp-backend/blob/utils/convert-corpus-configs/convert-corpus-configs/corpus-configs-json2yaml).
+
+- The YAML configurations would benefit from a number of additional features that we could implement, for example, to reduce repetition in the configurations of corpora containing many subcorpora. Some ideas for these are listed [here](https://github.com/spraakbanken/korp-frontend/discussions/321#discussioncomment-5719470). Such features would in many cases require modifications to both the backend and frontend.
+
+- It may make sense to begin with the YAML corpus configuration features currently supported by Språkbanken and perhaps later implement extensions.
+    - We could then provide scripts to convert from the basic configurations to extended ones.
+    - However, it might be easier to convert from the JavaScript configurations directly to the extended YAML configurations, as they might be more similar to each other.
+
+
+### Authentication and authorization
+
+- The authentication and authorization code (plugins) for the Korp backend and frontend will need to be implemented by CSC, as they have the required knowledge and the environment where the auth code should work.
+
+
+### Git(Hub) repositories
+
+- Currently, the Kielipankki Korp has two primary repositories, [Kielipankki-korp-backend](https://github.com/CSCfi/Kielipankki-korp-backend/) and [Kielipankki-korp-frontend](https://github.com/CSCfi/Kielipankki-korp-frontend/).
+
+- In addition, the [Kielipankki-korp-ansible](https://github.com/CSCfi/Kielipankki-korp-ansible/) repository contains some configuration.
+
+- Kielipankki-korp-backend and Kielipankki-korp-frontend are at their core forks of Språkbanken’s [korp-backend](https://github.com/spraakbanken/korp-backend) and [korp-frontend](https://github.com/spraakbanken/korp-frontend), but they also contain a couple of separate branch namespaces, e.g., for plugins and configurations.
+
+- To make the repository structure reflect more closely that of Språkbanken, branches in the separate namespaces should probably be extracted to repositories of their own.
+
+- The repositories, in particular Kielipankki-korp-frontend, contain a large number of branches, some of which are obsolete and no longer relevant, which makes it more difficult to figure out what is still relevant.
+    - Obsolete branches should be removed or converted to tags if the branch is to be preserved for history.
+    - Care should be taken not to lose history.
+
+- [A somewhat more detailed repository cleanup and reorganization plan.](https://github.com/janiemi/korp-notes/wiki/Kielipankki-Korp-GitHub-repository-reorganization-and-cleanup)
+
+- Cleaning up and reorganizing the repositories are not prerequisites for other work on the Korp upgrade, but they might make it easier by reducing “noise” in the repository.
+
+
+## Timetable
+
+A very rough and tentative timetable for the Korp upgrade:
+
+- 2025-10: Backend modifications
+- 2025-11/12: Frontend modifications
+- 2025-12: Publicly available preview (“public beta version”)
+- 2026-02: In production
+
+
+## Concerns
+
+- At Språkbanken, the Korp backend has been stable since early 2023, with only a handful of bug-fix and documentation update commits after that. It should thus be relatively easy to create PRs for.
+
+- In contrast, the Korp frontend is actively developed; in particular, it is being ported to [Vue.js](https://vuejs.org/). This means that it is a moving target for PRs.
+
+- At Språkbanken, improving the configurability of the Korp frontend has been scheduled only after completing the transition to Vue.js. They might thus not always be happy about our PRs for code that we would need to make the Korp frontend more configurable to our needs.
+
+- Språkbanken’s responses to our pull requests might sometimes be slow, which may slow down our development, in particular when the next feature to be implemented would depend on a feature for which a PR is left waiting.
+
+- Urgent other tasks may take time from Korp tasks.
