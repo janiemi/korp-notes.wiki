@@ -54,6 +54,26 @@
 - Feature (topic) branches corresponding to features to be passed to Språkbanken as PRs should be preserved.
 
 
+### Comments
+
+The following comments were made in the (private) [Jira ticket](https://jira.eduuni.fi/browse/KP-10323) on the task:
+
+- @mmatthiesencsc: The news could be a part of the Kielipankki-korp-ansible repo instead of having a repo of their own.
+
+    - @janiemi: Would Kielipankki-korp-ansible be a good place for the Korp news, as the news are not Ansible-related? However, it would save us from having a probably rather small and very special-purpose repo. Where in Kielipankki-korp-ansible would you suggest having the news files? Could they be in a top-level directory, e.g. `news`, `newsdesk` or `korp-news`? I think they shouldn’t be buried deep in the Ansible directory hierarchy.
+
+      Språkbanken have a separate newsdesk repo, which currently contains news on Karp and Mink as well as on Korp. As we are to install Mink in Kielipankki, Mink news could be stored alongside the Korp news. Having a separate repo would follow more closely Språkbanken’s repo structure, but I don’t think it’s necessary in this case.
+
+- @mmatthiesencsc: For the utils I would maybe use the existing Kielipankki-utilities repo. But it depends on how large the collection is.
+
+    - @janiemi: The [`utils/master` branch](https://github.com/CSCfi/Kielipankki-korp-backend/tree/utils/master) of Kielipankki-korp-backend currently contains only the [`authing/auth` script](https://github.com/CSCfi/Kielipankki-korp-backend/blob/utils/master/authing/auth) for managing authorization database data and [some scripts for processing Korp backend logs](https://github.com/CSCfi/Kielipankki-korp-backend/tree/utils/master/logutils). In addition, the branch [`convert-corpus-configs`](https://github.com/CSCfi/Kielipankki-korp-backend/tree/utils/convert-corpus-configs) contains [a script to convert JSON corpus configurations to YAML](https://github.com/CSCfi/Kielipankki-korp-backend/blob/utils/convert-corpus-configs/convert-corpus-configs/corpus-configs-json2yaml). These utilities are thus specifically _Korp_ utilities, or even Kielipankki-Korp utilities, not CWB utilities.
+
+      It might indeed make sense to have these Korp utilities in the Kielipankki-utilities repo. A separate repo might make the utilities more visible to potential external users on other Korp sites, but these utilities are rather Kielipankki-specific.
+
+- @Traubert: In the future, we will have to have an auth server that knows about corpora for Mink and Mink-Korp to talk to. Should we also migrate Korp-authserver to that, and have all corpus rights info on that server?
+
+    - @janiemi: I don’t know if we need a separate auth server for Korp in the long run.
+
 
 ## Consequences
 
