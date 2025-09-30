@@ -13,6 +13,8 @@
 
 - Both the backend and the frontend at Språkbanken have changed significantly since then, although the changes are more of a technical nature. The current version has few new features visible to the user, but the UI has a few changes.
 
+- The new version of Korp is required for [Mink](https://spraakbanken.gu.se/mink/), which is to be taken in use also in Kielipankki.
+
 - The Kielipankki additions make it difficult and laborious to keep up to date with Språkbanken’s Korp, as they need to be ported to each new version that is taken into use.
 
 
@@ -23,6 +25,7 @@
     - It should also make it simpler for us to contribute features to the common codebase.
     - In general, the default behaviour without a specific configuration should be that of Språkbanken. However, Språkbanken also wish to reduce the amount of Språkbanken-specific code in the main codebase.
     - This could also mean that the Kielipankki-korp-backend and Kielipankki-korp-frontend repositories would mainly be used as forks of Språkbanken’s repositories, with topic branches for pull requests but optimally without long-running branches diverging from Språkbanken’s code.
+    - We need to collaborate more with Språkbanken when implementing features.
 
 - A preliminary version of the new Kielipankki Korp should be publicly available by the end of the year 2025 and as the production Korp in spring 2026.
     - This version might still lack some features in the current production Korp.
@@ -31,6 +34,7 @@
 ## Tasks
 
 - To achieve the goals, we should port or re-implement our modifications and additions feature by feature on top of Språkbanken’s Korp code and create pull requests for them to Språkbanken.
+    - Often it would also make sense to create an issue first, for discussing a feature, and then a pull request addressing the issue. This is not mandatory, however.
 
 - In general, it would make sense to do the backend tasks before the frontend ones.
     - The new frontend requires the new backend, whereas the new backend could probably be used with the old frontend (perhaps with minor changes).
@@ -41,23 +45,42 @@
 
 ### Backend
 
+- Much of the work on the backend has already been done, but testing, documentation and creating pull requests still remains to do, as well as porting a couple of features.
+
 - [Backend tasks listed in some detail.](https://github.com/janiemi/korp-notes/wiki/Kielipankki-Korp-backend-upgrade,-autumn-2025)
 
 
 ### Frontend
 
-- [Frontend tasks are listed in some detail.](https://github.com/janiemi/korp-notes/wiki/Kielipankki-Korp-frontend-upgrade,-autumn-2025)
+- The frontend code has changed (and will probably still change) significantly.
+    - Much of the code has been [rewritten](https://github.com/spraakbanken/korp-frontend/issues/374).
+    - Most of the code has been converted to TypeScript.
+    - Some of the technologies used previously have been dropped, for example, generating HTML from Pug.
+    - The code has been modernized in many respects.
+    - The migration to Vue.js is still work in progress.
+
+- All this means that most of our code modifications will probably need to be reimplemented on top of the new code.
+
+- In particular, the plugin system will need to be completely rethought.
+
+- [Frontend tasks listed in some detail.](https://github.com/janiemi/korp-notes/wiki/Kielipankki-Korp-frontend-upgrade,-autumn-2025)
 
 
 ### Corpus configurations
 
-- The current frontend JavaScript corpus configurations need to be converted to backend YAML configurations. The configurations are needed by the current frontend.
+- The current frontend JavaScript corpus configurations need to be converted to backend YAML configurations. The configurations are needed by the new frontend.
 
 - YAML configurations for Kielipankki corpora (as of 2025-05-20) are currently in the [`corpusconfigs/future` branch](https://github.com/CSCfi/Kielipankki-korp-backend/tree/corpusconfigs/future) of Kielipankki-korp-backend, but they will probably be moved to a repository of their own.
 
 - A conversion script from JavaScript to YAML corpus configurations is currently [here](https://github.com/CSCfi/Kielipankki-korp-backend/blob/utils/convert-corpus-configs/convert-corpus-configs/corpus-configs-json2yaml).
 
-- The YAML configurations would benefit from a number of additional features that we could implement, for example, to reduce repetition in the configurations of corpora containing many subcorpora. Some ideas for these are listed [here](https://github.com/spraakbanken/korp-frontend/discussions/321#discussioncomment-5719470). Such features would in many cases require modifications to both the backend and frontend.
+- The current frontend configuration uses JavaScript functions to generate parts of corpus configurations.
+    - This is obsolete with backend corpus configurations.
+    - We need to use the corpus configurations extracted in a Web browser’s JavaScript console as the source for the conversion script, instead of the JavaScript configuration files.
+
+- The YAML configurations would benefit from a number of additional features that we could implement, for example, to reduce repetition in the configurations of corpora containing many subcorpora.
+    - Some ideas for these are listed [here](https://github.com/spraakbanken/korp-frontend/discussions/321#discussioncomment-5719470).
+    - Such features would in many cases require modifications to both the backend and frontend.
 
 - It may make sense to begin with the YAML corpus configuration features currently supported by Språkbanken and perhaps later implement extensions.
     - We could then provide scripts to convert from the basic configurations to extended ones.
@@ -104,7 +127,7 @@ A very rough and tentative timetable for the Korp upgrade:
 
 - In contrast, the Korp frontend is actively developed; in particular, it is being ported to [Vue.js](https://vuejs.org/). This means that it is a moving target for PRs.
 
-- At Språkbanken, improving the configurability of the Korp frontend has been scheduled only after completing the transition to Vue.js. They might thus not always be happy about our PRs for code that we would need to make the Korp frontend more configurable to our needs.
+- At Språkbanken, improving the configurability of the Korp frontend has been scheduled only after completing the migration to Vue.js. They might thus not always be happy about our PRs for code that we would need to make the Korp frontend more configurable to our needs.
 
 - Språkbanken’s responses to our pull requests might sometimes be slow, which may slow down our development, in particular when the next feature to be implemented would depend on a feature for which a PR is left waiting.
 
