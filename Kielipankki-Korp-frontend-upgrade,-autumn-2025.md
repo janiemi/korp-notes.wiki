@@ -48,7 +48,7 @@
 
 - We probably should check if we could adapt Språkbanken’s authentication to the Kielipankki environment.
 
-- Our features are in separate branches, merged to the current `master` branch. Many of them are based on a single base commit in Språkbanken’s code, but some depend on each other.
+- Our features are mostly in separate branches, merged to the current `master` branch. Many of them are based on a single base commit in Språkbanken’s code, but some depend on each other.
 
 - Since much of Språkbanken’s code has been refactored or rewritten, simply merging (or rebasing) our existing feature branches to the new code won’t work.
     - The changes could perhaps be rebased interactively (to retain original commit information), but it would in most cases require moving and modifying the changes.
@@ -72,6 +72,8 @@
     - `fix-`: These contain bug fixes, but they may have been fixed at Språkbanken.
     - `t-`: In general, these might be most relevant to Språkbanken and perhaps also easiest to port.
     - `feat-`: Most recent code, on top of relatively up-to-date Språkbanken’s code.
+
+- The following list may lack some features, in particular ones that have no corresponding branch.
 
 1.  (_To do_) `dev-v9-kp-mods`
 
@@ -278,6 +280,11 @@
     - Fixes to the backend-based KWIC download.
     - The code for the backend-based KWIC download will need to be modified also otherwise after porting the backend KWIC download to a backend plugin.
 
+43. (_To do_) Override or define styles (no branch)
+
+    - Make `app/index.js` require (optional) `custom/style_loader.js` that can be used to load styles overriding the default ones or defining ones used by custom code in the configuration, by using Webpack `require`.
+    - What would be a good way specify overriding or defining styles in the new version?
+
 
 ## Features not yet ported to Kielipankki Korp frontend 9
 
@@ -416,3 +423,7 @@
     - Some custom code may not have been ported even to Korp 9.1.0 yet.
 
 - Configuration variables should be changed from camelCase to snake_case.
+
+- The Kielipankki Korp frontend configuration also includes a number of (S)CSS style modifications or definitions in [`app/styles`](https://github.com/CSCfi/Kielipankki-korp-frontend/tree/config/master/app/styles).
+    - For example, the sidebar and newsdesk styles are modified, and the ScotsCorr word list styles are defined.
+    - These are loaded by `app/custom/style_loader.js`.
