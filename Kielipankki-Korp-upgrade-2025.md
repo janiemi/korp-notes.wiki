@@ -147,7 +147,7 @@ A very rough and tentative timetable for the Korp upgrade:
   - Rebase future branches of backend and frontend to SB, so we get an up-to-date branded version
   - Make new repositories for:
     - Kielipankki-korp-backend-corpus-configuration
-    - [https://github.com/CSCfi/Kielipankki-korp-frontend-configuration/](Kielipankki-korp-frontend-configuration)
+    - [Kielipankki-korp-frontend-configuration](https://github.com/CSCfi/Kielipankki-korp-frontend-configuration/)
     - Kielipankki-korp-backend-plugins
   - Rework existing Ansible for korp-future, which uses worktrees, to use these new repositories
   - Provision result first on Pouta, planning to move to VMWare, and work on sb_auth / aai.kielipankki.fi integration
