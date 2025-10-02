@@ -163,5 +163,8 @@ A very rough and tentative timetable for the Korp upgrade:
   - charcoder (though in principle even that would not be needed if we altered corpus data to avoid collisions with special characters)
 
 - Roadblocks related to frontend and backend code that Jyrki needs to resolve:
-  - Presence of plugin mechanism in backend: if we want charcoder, we need this
-  - Corpus hiding mechanism for corpora with configuration but no content
+  - Backend:
+    - Presence of plugin mechanism in backend: if we want charcoder, we need this
+    - Corpus hiding mechanism for corpora with configuration but no content (or we can just skip the one problematic corpus)
+  - Frontend:
+    - Handling unavailable corpora
