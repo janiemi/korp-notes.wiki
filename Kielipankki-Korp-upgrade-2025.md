@@ -168,3 +168,4 @@ A very rough and tentative timetable for the Korp upgrade:
     - Corpus hiding mechanism for corpora with configuration but no content (or we can just skip the one problematic corpus)
   - Frontend:
     - Handling unavailable corpora
+    - Some more, for Jyrki to go through and prioritize
