@@ -132,3 +132,11 @@ A very rough and tentative timetable for the Korp upgrade:
 - Språkbanken’s responses to our pull requests might sometimes be slow, which may slow down our development, in particular when the next feature to be implemented would depend on a feature for which a PR is left waiting.
 
 - Urgent other tasks may take time from Korp tasks.
+
+## Meeting notes
+
+### 02-10-2025
+
+- Sam: CSC would like to ditch old auth code completely, instead integrating rights management into out sb-auth implementation (as in Mink). What else can we ditch? korp-download.cgi for sure.
+
+- 
