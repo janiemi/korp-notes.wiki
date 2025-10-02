@@ -139,4 +139,4 @@ A very rough and tentative timetable for the Korp upgrade:
 
 - Sam: CSC would like to ditch old auth code completely, instead integrating rights management into out sb-auth implementation (as in Mink). What else can we ditch? korp-download.cgi for sure.
 
-- 
+- Sam: We could go ahead rapidly with provisioning a VMWare instance that doesn't need to have a big enough disk for download/, that can stay in the old machine. In this new machine we should include only those of our changes that are ready to go. Even those that we think are important don't need to exist for it to go live for testing. But we'll already import all the corpora there.
