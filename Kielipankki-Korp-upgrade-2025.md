@@ -142,3 +142,12 @@ A very rough and tentative timetable for the Korp upgrade:
 - Sam: We could go ahead rapidly with provisioning a VMWare instance that doesn't need to have a big enough disk for download/, that can stay in the old machine. In this new machine we should include only those of our changes that are ready to go. Even those that we think are important don't need to exist for it to go live for testing. But we'll already import all the corpora there.
   - Benefit: we will have a constant view of what corpora / features have problems
   - Drawback: there are also restricted corpora, what do we do with those? Probably start with an installation that does have them all, but with a broken auth mechanism so that nobody can get authentication to see them yet
+
+- Action plan from CSC POV:
+  - Rebase future branches of backend and frontend to SB, so we get an up-to-date branded version
+  - Make new repositories for:
+    - Kielipankki-korp-backend-corpus-configuration
+    - Kielipankki-korp-frontend-configuration
+    - Kielipankki-korp-backend-plugins
+  - Rework existing Ansible for korp-future, which uses worktrees, to use these new repositories
+  - Provision result first on Pouta, planning to move to VMWare, and work on sb_auth / aai.kielipankki.fi integration
