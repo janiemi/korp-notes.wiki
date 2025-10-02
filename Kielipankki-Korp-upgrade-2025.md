@@ -151,3 +151,12 @@ A very rough and tentative timetable for the Korp upgrade:
     - Kielipankki-korp-backend-plugins
   - Rework existing Ansible for korp-future, which uses worktrees, to use these new repositories
   - Provision result first on Pouta, planning to move to VMWare, and work on sb_auth / aai.kielipankki.fi integration
+
+- What plugins can we throw away?
+  - Definitely:
+    - authserver
+    - shibauth
+  - Hopefully:
+    - protectedcorporadb (SB uses CWB data to mark whether a corpus is protected)
+- What plugins do we absolutely need to have
+  - charcoder (though in principle even that would not be needed if we altered corpus data to avoid collisions with special characters)
