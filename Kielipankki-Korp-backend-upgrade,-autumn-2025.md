@@ -68,110 +68,145 @@
 
 ## Features (branches) to be merged
 
--   Note that – perhaps somewhat confusingly – branch names beginning with `f-` are based on the previous Korp backend version 8.0.1, whereas those beginning with `t-` have been (or are being) ported to 8.2.
+- Note that – perhaps somewhat confusingly – branch names beginning with `f-` are based on the previous Korp backend version 8.0.1, whereas those beginning with `t-` have been (or are being) ported to 8.2.
 
-1.  _(In review)_ `t-boolean-params`
+- The features have been ordered in a rough priority order, the most important ones first.
 
-    -   Done except for testing and a pull request
+- The feature branch name is preceded by the current status of porting the feature to Korp backend 8.2.
 
-2.  _(In review)_ `t-config-db-charset`
+1.  _(Waiting, Required)_ `t-report-undefined-corpora`
 
-    -   Done except for testing and a pull request
+    - Support reporting undefined corpora in the `corpus` parameter instead of returning an error and filtering out undefined corpora from the result of `/info`.
+    - Required so that we need not have corpus data for all the configured corpora.
+    - This has been done except for amending the API specification and creating a pull request
 
-3.  _(Not needed)_ `f-config-db-collate-lemgram`
+2.  _(In review, Required)_ `t-config-db-charset`
 
-    -   This is no longer needed, as Korp now relies on the database definition using the correct collation
+    - Configure database character set.
+    - Required, since we use the non-default database character set `utf8mb`.
+    - Done except for testing and a pull request
 
-4.  _(In review)_ `t-config-sort-corpora`
+3.  _(In progress, Required)_ `t-pluginlib`
 
-    -   Done except for testing and a pull request
+    - Implement support for Korp backend plugins, or rather, extend Språkbanken’s plugin facility in many ways to support the kinds plugins Kielipankki has been using.
+    - Required, since the plugin `charcoder` is required.
+    - By far, the largest feature and the one to require most work
+    - Required changes
+        - _(Done)_ Rename the `korppluginlib` package to `korp.pluginlib`
+            - Also remove prefix `Korp` from `KorpEndpointPlugin` and `KorpCallbackPlugin`
+        - _(In progress)_ Move hook points to the respective view modules
+        - _(Done)_ Make endpoint plugins work with the new module organization
+            - Consolidate with Martin Hammarstedt’s simple plugin approach, so that both approaches can be supported
+        - _(Done)_ Change accessing configuration variables
+            - Maybe allow configuration in `PLUGINS_CONFIG["pluginnname"]` and `PLUGINS["pluginname"][1]` in the global config, removing support for `PLUGIN_CONFIG_PLUGINNAME` and module `pluginname.config`
+                - Copy values from the other places to `PLUGINS_CONFIG["pluginnname"]`
+            - Only support `dict`-like access: remove support for namespaces
+        - _(Done)_ For endpoint plugins, convert to using additional decorators instead of an implicit `@main_handler` (added in @plugin.route) and passing the rest as arguments to `@plugin.route`
+        - Change access to global variables: they can now be imported from modules
+            - In fact, this is in the plugins themselves, not in `pluginlib`
+    - Plan
+        - Maybe first convert `korppluginlib`
+        - Then add hook points
+        - How to implement changes gradually so that the intermediate stages also work, and in which order?
 
-5.  _(In review)_ `t-custom-response`
+4.  _(In review)_ `t-custom-response`
 
-    -   Required by `t-pluginlib`
-    -   Done except for testing and a pull request
+    - Support responses with custom MIME type and headers. This makes it possible to add endpoints returning non-JSON responses, for example, for downloading data in a specific format.
+    - Required by (included in) `t-pluginlib`.
+    - Done except for testing and a pull request
 
-6.  _(Not needed)_ `f-extract-get-protected-corpora`
+5.  _(In review)_ `t-config-sort-corpora`
 
-    -   Modified by `f-pluginlib`
-    -   In Språkbanken’s code, this has now been moved to the authentication plugin, but `utils.py` contains `get_protected_corpora`, which in turn calls `authorizer.get_protected_corpora`. `authorizer` is an instance of abstract class `Authorizer`, for which a concrete subclass is defined in the authentication plugin `sbauth`.
-    -   It would thus appear that this change need not be ported but the authentication/authorization plugin will need to be adapted appropriately.
+    - Configure if the `corpus` parameter is sorted by default or not (previously, always sorted) and allow overriding the default with the parameter `sort_corpora=true|false`.
+    - Done except for testing and a pull request
 
-7.  _(In progress)_ `t-pluginlib`
+6.  _(In review)_ `t-boolean-params`
 
-    -   By far, the largest feature and the one to require most work
-    -   Required changes
-        -   _(Done)_ Rename the `korppluginlib` package to `korp.pluginlib`
-            -   Also remove prefix `Korp` from `KorpEndpointPlugin` and `KorpCallbackPlugin`
-        -   _(In progress)_ Move hook points to the respective view modules
-        -   _(Done)_ Make endpoint plugins work with the new module organization
-            -   Consolidate with Martin Hammarstedt’s simple plugin approach, so that both approaches can be supported
-        -   _(Done)_ Change accessing configuration variables
-            -   Maybe allow configuration in `PLUGINS_CONFIG["pluginnname"]` and `PLUGINS["pluginname"][1]` in the global config, removing support for `PLUGIN_CONFIG_PLUGINNAME` and module `pluginname.config`
-                -   Copy values from the other places to `PLUGINS_CONFIG["pluginnname"]`
-            -   Only support `dict`-like access: remove support for namespaces
-        -   _(Done)_ For endpoint plugins, convert to using additional decorators instead of an implicit `@main_handler` (added in @plugin.route) and passing the rest as arguments to `@plugin.route`
-        -   Change access to global variables: they can now be imported from modules
-            -   In fact, this is in the plugins themselves, not in `pluginlib`
-    -   Plan
-        -   Maybe first convert `korppluginlib`
-        -   Then add hook points
-        -   How to implement changes gradually so that the intermediate stages also work, and in which order?
+    - Support true Boolean parameters to endpoints, e.g. when passing parameters as JSON.
+    - Done except for testing and a pull request
 
-8.  _(Waiting)_ `t-report-undefined-corpora`
+7.  _(To do)_ `f-secondary-contexts`
 
-    -   This has been done except for amending the API specification and creating a pull request
+    - Support secondary contexts used to the KWIC context further if necessary.
+    - This is used by the ScotsCorr corpus.
+    - This has been ported only relatively recently to Kielipankki Korp 8.0 and is yet to be ported to 8.2.
 
-9.  _(To do)_ `f-secondary-contexts`
+8.  _(To do)_ `f-corpusconfig-attrlist-presets`
 
-    - This has been ported only relatively recently to Kielipankki Korp 8.0 ans is yet to be ported to 8.2.
-
-10. _(To do)_ `t-corpusconfig-attrlist-presets`
-
+    - Support in YAML corpus configurations presets for attribute lists and configurable other items (context, within, opts, translation), in addition to attribute presets.
     - This extension to the YAML corpus configurations might be ported only later.
 
-11. _(To do)_ `t-corpusconfig-subdir-templates`
+9.  _(To do)_ `f-corpusconfig-subdir-templates`
 
+    - Support in YAML corpus configurations corpus subdirectories and template files with common values for all the corpora in a subdirectory.
     - This extension to the YAML corpus configurations might be ported only later.
+
+10. _(Not needed)_ `f-config-db-collate-lemgram`
+
+    - Configure database collation for `/lemgram_count`.
+    - This is no longer needed, as Korp now relies on the database definition using the correct collation
+
+11. _(Not needed)_ `f-extract-get-protected-corpora`
+
+    - Extract a function that lists protected corpora.
+    - Modified by `f-pluginlib`
+    - In Språkbanken’s code, this has now been moved to the authentication plugin, but `utils.py` contains `get_protected_corpora`, which in turn calls `authorizer.get_protected_corpora`. `authorizer` is an instance of abstract class `Authorizer`, for which a concrete subclass is defined in the authentication plugin `sbauth`.
+    - It would thus appear that this change need not be ported but the authentication/authorization plugin will need to be adapted appropriately.
 
 
 ## Plugins
 
-1.  General
+- Tasks for all plugins in general:
+    - The plugin facility (`korp.pluginlib`, branch `t-pluginlib`) needs to be fully ported before before porting the plugins.
+    - Rename `korppluginlib` -> `korp.pluginlib` and classes where appropriate.
+    - Import the required symbols from `korp.util` instead of `pluginlib.app_globals`.
+    - Change configuration access: `config.VAR` -> `app.config["VAR"]̃` or the like.
+    - For view functions in endpoint plugins, use the usual decorator syntax.
 
-    -  The plugin facility (`korp.pluginlib`, branch `t-pluginlib`) needs to be fully ported before before porting the plugins.
-    -  Rename `korppluginlib` -> `korp.pluginlib` and classes where appropriate.
-    -  Import the required symbols from `korp.util` instead of `pluginlib.app_globals`.
-    -  Change configuration access: `config.VAR` -> `app.config["VAR"]̃` or the like.
-    -  For view functions in endpoint plugins, use the usual decorator syntax.
+- The following lists the plugins in a rough priority order.
 
-2.  _(In progress)_ `plugins/charcoder`
+1.  _(In progress, Required)_ `plugins/charcoder`
 
+    - Convert spaces, `/`, `<` and `>` (and `|`) to and from the special characters to which they are encoded in Kielipankki corpora.
+    - To be documented and tested.
+    - Required to show the corpus data correctly in Korp and to make searches for values containing the encoded characters work.
+    - The converted characters are used as separators or delimiters in the CWB KWIC output. More recent CWB versions (3.4.25+) have options to use different different characters (or strings), so we could probably get rid of this plugin.
+        - That would require some modifications to Korp code and re-encoding all corpora.
+
+2.  _(In progress, Required)_ `plugins/contenthider`
+
+    - Hide structures marked with a given attribute in KWIC results by replacing their attribute values with specified fixed strings.
+    - This is used in Suomi24 to hide messages whose deletion was requested, so this his required for Suomi24.
     - To be documented and tested.
 
-3.  _(In progress)_ `plugins/contenthider`
+3.  _(In progress)_ `plugins/logger`
 
-    - To be documented and tested.
-
-4.  _(In progress)_ `plugins/kwicdownload`
-
-    - To be documented and tested.
-
-5.  _(In progress)_ `plugins/lemgramcompleter`
-
-    - To be documented and tested.
-
-6.  _(In progress)_ `plugins/logger`
-
+    - Log various information on each Korp request.
     - Incorporate @Traubert’s changes used in the production Korp.
+    - Do we need a logger like this in the long run?
     - To be documented and tested.
 
-7.  _(In progress)_ `plugins/protectedcorporadb`
+4.  _(In progress)_ `plugins/lemgramcompleter`
 
+    - Provide lemgram completions for the simple search.
+    - To be documented and tested.
+
+5.  _(In progress)_ `plugins/kwicdownload`
+
+    - Implement the backend-based KWIC download (a port of `korp_download.cgi`).
+    - If we used only the frontend-based KWIC download, this would not be needed, but the backend-based implementation can be configured more easily.
+    - To be documented and tested.
+
+6.  _(In progress, not needed?)_ `plugins/protectedcorporadb`
+
+    - Get information on whether a corpus is protected from the `korp_auth` database instead of a text file.
     - Incorporate @Traubert’s fixes used in the production Korp.
+    - However, we could make do without this if we used the `.info` files in the CWB corpus data to record that a corpus is protected, as Språkbanken’s Korp now does.
     - To be documented and tested.
 
-8.  _(To do)_ `plugins/shibauth`
+7.  _(To do or not needed?)_ `plugins/shibauth`
 
+    - Support Shibboleth authentication and authorization using the `auth.py` auth server.
     - It would be good to be able to consolidate this with Språkbanken’s plugin for Shibboleth authentication if possible.
     - But is the Kielipankki authentication using Shibboleth any more?
+    - CSC will implement authentication and authorization as they find best.
