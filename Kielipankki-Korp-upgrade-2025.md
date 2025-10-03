@@ -40,6 +40,9 @@
     - The new frontend requires the new backend, whereas the new backend could probably be used with the old frontend (perhaps with minor changes).
     - The frontend is currently also being actively developed, unlike the backend, so it would probably be better to take a later state of the frontend as the basis of our development.
 
+- Another approach would be to begin with minimal changes to the backend and frontend to make them work, so that we can have a public server for the new Korp relatively early, and then gradually add features to both.
+    - This was approach was chosen on 2025-10-03.
+
 - Tasks can be divided into a couple of groups, listed below.
 
 
@@ -115,9 +118,9 @@
 
 A very rough and tentative timetable for the Korp upgrade:
 
-- 2025-10: Backend modifications
-- 2025-11/12: Frontend modifications
-- 2025-12: Publicly available preview (“public beta version”)
+- 2025-10: Minimally modified version running with public Kielipankki corpora
+- 2025-11: More features added gradually
+- 2025-12: Support for authentication and restricted corpora
 - 2026-02: In production
 
 
@@ -132,6 +135,7 @@ A very rough and tentative timetable for the Korp upgrade:
 - Språkbanken’s responses to our pull requests might sometimes be slow, which may slow down our development, in particular when the next feature to be implemented would depend on a feature for which a PR is left waiting.
 
 - Urgent other tasks may take time from Korp tasks.
+
 
 ## Meeting notes
 
