@@ -9,19 +9,20 @@
 - Merge Kielipankki additions and modifications feature by feature to Språkbanken’s code and create pull requests to Språkbanken.
 
 
-## Current state as of September 2025
+## Current state as of October 2025
 
 
 ### Språkbanken’s Korp backend
 
 - The current version of [Språkbanken’s Korp backend](https://github.com/spraakbanken/korp-backend) is 8.2.5.
     - Språkbanken’s Korp backend has been stable since early 2023, with only a handful of bug-fix and documentation update commits after that.
+    - Some updates were made in October 2025.
 
 - The previous monolithic `korp.py` has been split into separate modules, and accessing the configuration has also changed.
     - Modularizing the code is in many ways a good thing.
 
-- THe current version runs (at least with minor dependency updates) on Python 3.9 but not 3.11.
-    - Running on more recent Python versions would require at least updating dependencies and possibly also code, which could be done at Språkbanken in autumn 2025 at the earliest (see [@MartinHammarstedt’s comment](https://github.com/spraakbanken/korp-backend/issues/33#issuecomment-3012579223)).
+- In October 2025, the dependencies were updated so that the code now requires at least Python 3.10.
+    - The previous version ran (at least with minor dependency updates) on Python versions 3.6 to 3.10(?).
 
 - Språkbanken have also implemented Shibboleth (?) and JWT authentication as plugins.
 
@@ -40,9 +41,7 @@
 
 - Much of the porting work has already been done (in 2023), but testing, documentation and creating pull requests still remains to be done, as well as porting a couple of features.
 
-- If we need to make the Korp backend run on more recent Pythons before Språkbanken’s update, we will need to update the dependencies ourselves. We could then create a pull request for the changes.
-    - A reasonable update would perhaps make Korp run on all currently (or until recently) supported Python versions (3.9 to 3.14), but would it be too difficult? Probably at least versions 3.10 to 3.12 should be supported.
-    - At least in the development phase, we can use a virtual environment with Python 3.9.
+- We need to test that our modifications work with the updated dependencies and Python 3.10+.
 
 - Språkbanken’s authentication implementation it is different from ours, so we will have to see if we can use it at least partially or with some additions
 
@@ -51,14 +50,10 @@
 
 ## Pytest testing support
 
-- Preliminary [Pytest](https://pytest.org) testing support has been added in branch `t-pytest-tests`.
+- Preliminary [Pytest](https://pytest.org) testing support has been added in branch `t-pytest-tests`, with a [pull request](https://github.com/spraakbanken/korp-backend/pull/21).
+    - This was approved by @MartinHammarstedt and merged to Språkbanken’s code in October 2025.
 
-- It would be great if the testing support were in place (merged to Språkbanken’s code) and our features had tests before creating pull requests for them.
-
-- A [pull request](https://github.com/spraakbanken/korp-backend/pull/21) has been created from a previous state of the branch, and @MartinHammarstedt has tentatively approved it, but the branch has been updated since then.
-
-- The intention is to add a couple of features to the testing support before updating the pull request:
-    - Use `cwb-makeall` instead of `cwb-make` in creating test corpora, to avoid having to install the CWB-Perl package, as suggested by @MartinHammarstedt.
+- A couple of features could still be added to the testing support:
     - Support specifying corpus data in the “pretty” XML format produced by Sparv.
     - Specify default collation for database.
     - Remove possibly existing corpus data from a multi-corpus table before importing.
