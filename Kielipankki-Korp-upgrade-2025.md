@@ -173,3 +173,17 @@ A very rough and tentative timetable for the Korp upgrade:
   - Frontend:
     - Handling unavailable corpora
     - Some more, for Jyrki to go through and prioritize
+
+### 22-10-2025
+
+- We're going to use merge commits in the code and configuration repos for Korp
+
+- We'll provision kielipankki.fi/future/korp with the new configuration and plugin repos, although the plugin mechanism won't work at first
+
+- There already is corpus configuration for many corpora, some selection of them will be enabled
+
+- Next dev steps: port the backend plugin mechanism to SB's Korp-backend so we can use our plugins, and somehow enable our essential frontend plugins (alternatives: get them into SB's code, or bring in a new Kielipankki-korp-frontend-plugins repo for them)
+
+- Auth: KP-AAI provides entitlement data. We will develop a mechanism in "sb-auth" (or korp-auth) that maps these entitlements to corpus names, and this will replace `auth.py`. `protectedcorporadb` will be replaced by use of CWB info files (SB korp-backend has a mechanism for gettung the protected status of a corpus from them). Note: `korp-install-corpora.sh` currently installs the protected status into the database, that mechanism can be removed.
+
+- Mid-term future: corpus provisioning to korp-future should be done from our Allas integration, which currently uses a public bucket; we should use a private one instead, and develop a mechanism for Korp to fetch them with a key, so we can have protected _and_ public corpora coming from there.
