@@ -196,4 +196,4 @@ A very rough and tentative timetable for the Korp upgrade:
 
 - We discussed whether the Korp corpus entitlement information should be in korp-auth or only in the corpus configurations, and have the backend sort out authorization - that would mean writing new code for the backend
 
-- We realised we don't really understand the current process for how the frontend gets protected vs. public info from the backend, this needs to be clarified
+- Currently (in SB's Korp) the information about protected vs unprotected comes from the backend, which reads it from corpus configurations. But the information about entitlements lives in sb-auth. We have a choice over whether to have all our entitlement information in auth, or integrate that into the corpus configurations. But if the former, we need to either set up a way for our corpus installation script to configure auth on-line, or do it via Ansible.
