@@ -187,3 +187,13 @@ A very rough and tentative timetable for the Korp upgrade:
 - Auth: KP-AAI provides entitlement data. We will develop a mechanism in "sb-auth" (or korp-auth) that maps these entitlements to corpus names, and this will replace `auth.py`. `protectedcorporadb` will be replaced by use of CWB info files (SB korp-backend has a mechanism for gettung the protected status of a corpus from them). Note: `korp-install-corpora.sh` currently installs the protected status into the database, that mechanism can be removed.
 
 - Mid-term future: corpus provisioning to korp-future should be done from our Allas integration, which currently uses a public bucket; we should use a private one instead, and develop a mechanism for Korp to fetch them with a key, so we can have protected _and_ public corpora coming from there.
+
+### 03-11-2025
+
+- We moved to sync threads for now because new versions of Gunicorn have gevent threads that block up the backend, has to be revisited
+
+- korp-auth in progress
+
+- We discussed whether the Korp corpus entitlement information should be in korp-auth or only in the corpus configurations, and have the backend sort out authorization - that would mean writing new code for the backend
+
+- We realised we don't really understand the current process for how the frontend gets protected vs. public info from the backend, this needs to be clarified
