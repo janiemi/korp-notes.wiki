@@ -197,3 +197,21 @@ A very rough and tentative timetable for the Korp upgrade:
 - We discussed whether the Korp corpus entitlement information should be in korp-auth or only in the corpus configurations, and have the backend sort out authorization - that would mean writing new code for the backend
 
 - Currently (in SB's Korp) the information about protected vs unprotected comes from the backend, which reads it from corpus configurations. But the information about entitlements lives in sb-auth. We have a choice over whether to have all our entitlement information in auth, or integrate that into the corpus configurations. But if the former, we need to either set up a way for our corpus installation script to configure auth on-line, or do it via Ansible. Question: how exactly do we now get the mapping from ACA entitlement to corpus names currently?
+
+### 17-11-2025
+
+- Jyrki's backend PRs have not been accepted by SB (yet), our future branch will still have them, so there is that divergence for now
+
+- We configured the future branch of korp-backend to use a working gevent
+
+- The standard Ansible overwrites it with newest gevent, this needs to be disabled for future builds to work
+
+- The korp.svg image in the frontend is temporarily broken, images need to be in the frontend repo, that one was only in the frontend code repo
+
+- We can proceed to install some public production corpora now to see how broken the configuration looks
+
+- Once korp-auth is put into production on proxy, Sam will connect future/korp to it so we can log in, and Mink should be able to communicate as well
+
+- We have no logging now, seems urgent to fix somehow
+
+- Some key functionalities still missing, especially charcoder (which needs the whole backend plugin system)
