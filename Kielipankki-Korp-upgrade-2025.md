@@ -215,3 +215,15 @@ A very rough and tentative timetable for the Korp upgrade:
 - We have no logging now, seems urgent to fix somehow
 
 - Some key functionalities still missing, especially charcoder (which needs the whole backend plugin system)
+
+### 01-12-2025
+
+- Corpora are new pretty easy to publish from Korp3 to korp-future
+
+- Some corpora error out verbosely when clicking around in the UI, see [gist](<script src="https://gist.github.com/Traubert/4fd29522eb54756bae96458616f316fb.js"></script>)
+
+- Outstanding glaring UI issues: still broken image, the erroring out corpora, charcoder missing - once those are there, this can be shown to people
+
+- Next agenda item for Sam is getting non-public corpora on Korp-auth
+
+- Jyrki will get plugin functionality to work so we get charcoder and logger
