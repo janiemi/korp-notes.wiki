@@ -231,3 +231,5 @@ A very rough and tentative timetable for the Korp upgrade:
 - Jyrki will get plugin functionality to work so we get charcoder and logger
 
 - We discussed the future management of backend configs. We currently have a manually produced repository of backend configs. In the future, these need to also be generated for new corpora. Some kind of skeleton can be make from korp-make, but they need manual work too (basically, the process is up to Jyrki and Erik to work out). Should corpus exporting result in the backend config being put into the archive? If so, should the provisioning Ansible take care than the installed version is the same as the versioned version? Or should the configs simply only live in Github?
+
+- New progress checklist at https://github.com/janiemi/korp-notes/issues/1
