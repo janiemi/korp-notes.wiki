@@ -220,7 +220,7 @@ A very rough and tentative timetable for the Korp upgrade:
 
 - Corpora are new pretty easy to publish from Korp3 to korp-future
 
-- Some corpora error out verbosely when clicking around in the UI, see [gist](<script src="https://gist.github.com/Traubert/4fd29522eb54756bae96458616f316fb.js"></script>)
+- Some corpora error out verbosely when clicking around in the UI, see [gist](https://gist.github.com/Traubert/4fd29522eb54756bae96458616f316fb)
 
 - Outstanding glaring UI issues: still broken image, the erroring out corpora, charcoder missing - once those are there, this can be shown to people
 
