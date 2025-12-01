@@ -218,6 +218,8 @@ A very rough and tentative timetable for the Korp upgrade:
 
 ### 01-12-2025
 
+- Jyrki has been improving korp-export-corpora
+
 - Corpora are new pretty easy to publish from Korp3 to korp-future
 
 - Some corpora error out verbosely when clicking around in the UI, see [gist](https://gist.github.com/Traubert/4fd29522eb54756bae96458616f316fb)
