@@ -1,0 +1,96 @@
+# Kielipankki Korp backend: current state
+
+_Created by Claude (Sonnet 5.5) with Claude Code on 2026-10-21, from the git history and code, at Jyrki Niemi's request. Later edits may be by others._
+
+**This page covers the Korp backend only** (the Kielipankki-korp-backend repository and its plugins), not the frontend. It holds the decisions, the plan and the working conventions, and is kept up to date: tick off plan steps with the date when they are done. It contains no branch statistics, because those go stale quickly; derive them with `git` (see [Checking the state](#checking-the-state)). Facts as of 2026-10-21 are in [Kielipankki Korp backend: branch and code analysis, 2026-10-21](Kielipankki-Korp-backend-analysis-2026-10-21).
+
+Where this page disagrees with the other pages in this wiki, this page wins; those pages are historical (see [Older pages](#older-pages)).
+
+## Goal and strategy
+
+- Use **only the Språkbanken (SB) repositories** for Korp in the long run. Kielipankki (KP) features are implemented through configuration and plugins where possible, and otherwise as pull requests to SB.
+- We **no longer merge SB changes into `future`**. SB's code has changed too much for that (SB moved from Flask to FastAPI; `future` is still Flask-based). Instead, KP features (from `future` or from individual feature branches) are **ported on top of current SB `dev`** as separate branches, each one proposed to SB as a PR.
+- `future` will be phased out once KP's deployment no longer needs it.
+- Backend first; the new frontend needs the new backend.
+
+## Branches and their roles
+
+Remote `origin` is `CSCfi/Kielipankki-korp-backend`, a fork of `spraakbanken/korp-backend` (remote `upstream`).
+
+| Branch | Role |
+|---|---|
+| `upstream/dev` (local `sb-dev`) | SB's current development branch. Read-only reference and the base for all new work. |
+| `dev` (after the planned reset) | Mirror of `upstream/dev`: fast-forward only, no KP commits. |
+| `future` | KP upgrade branch (Flask). **Frozen**: no more upstream merges. Still deployed (Ansible pins `future`). A source for porting. |
+| `master` | KP **production** line, forked from SB in 2020 and maintained separately; does not share the 8.x code. Never merged into `future`. |
+| `dev-v8.2` | Frozen staging branch from 2024 (SB 8.2.0 plus Jyrki's work), the source of the `t-*` PRs. Superseded by `future`. |
+| `dev` (old, until reset), `dev-v8.0` | Obsolete. To be archived as tags. |
+
+Other long-lived KP branches: `plugins/*` (old plugins, in `backend-plugins` for the 8.2-compatible ones), `corpusconfigs/future`, `authserver/master`, `utils/master`, `utils/convert-corpus-configs`.
+
+## Checking the state
+
+Run in `backend/` (remote `upstream` is SB, `origin` is CSCfi):
+
+- How far `future` is from SB: `git rev-list --left-right --count sb-dev...future`
+- KP-only commits in `future`: `git log --no-merges --format='%h %ad %an %s' --date=short sb-dev..future`
+- Which commits of a branch have a patch-equivalent elsewhere (`-` = equivalent exists, `+` = not): `git cherry sb-dev <branch>`
+- Common ancestor of two branches: `git merge-base <a> <b>`
+- Open PRs targeting a branch: `gh pr list --repo CSCfi/Kielipankki-korp-backend --base <branch>`
+
+## Inventory: KP changes in `future` not in SB `dev`
+
+To be classified as **config**, **plugin** (`backend-plugins`) or **SB PR**, and then ported (see the plan). Update the status as features are ported.
+
+| Feature | Author | Classification | Status |
+|---|---|---|---|
+| Plugin library (`korp.pluginlib`: endpoint, callback and subclass plugins, config facility, hook points in `main_handler`, `run_cqp`, `db.sql_execute`) | Jyrki Niemi | | not started |
+| Custom response MIME type and headers (`make_custom_response`) | Jyrki Niemi | | not started |
+| Report undefined corpora (`/info?strict=true`, `/corpus_info`, `run_cqp` error reporting) | Jyrki Niemi | | not started |
+| ACA/RES, `License` field, `userClasses`, info-file cache invalidation (KP-10997) | Sam Hardwick | probably **config** (`license_claim` set to `userClasses`; SB has its own implementation) | to verify; see the analysis page |
+| JWT auth (expiry, memcached failure, PyJWT dependency: KP-11290, KP-11570, KP-11765) | Sam Hardwick | mostly covered by `sb-dev`; five differences to check | to verify; see the analysis page |
+| Tests (`unit/test_cwb`, fixture `korp_config`, `get_info_value`) | Jyrki Niemi | | not started |
+| Old `/corpus_config` features (attribute-list presets, subdirectory templates; from old `dev`) | Jyrki Niemi | | read SB's current `corpus_config` router first; part may be obsolete |
+
+Not yet inventoried: `master`-only features that still matter (secondary contexts, protected corpora database, Shibboleth auth and similar) and the `plugins/*` branches.
+
+## Plan
+
+Steps are in order. Mark each as done with the date.
+
+- [ ] **1. Archive.** Create annotated tags on the remote, then delete the branches. Each tag message says what the branch contained and why it is not mergeable.
+  - `old/dev-2022-11` on `7618f04` (old `dev`).
+  - `old/f-corpusconfig-attrlist-presets`, `old/f-corpusconfig-corpus-subdir-templates`, `old/f-pluginlib`, `old/dev-v8.0`.
+  - `old/t-corpusconfig-subdir-templates-tests` (not merged into `dev`; has commits not in `future`).
+  - `old/dev-v8.2`, once the 2 patches not in `future` have been checked.
+- [ ] **2. Reset `dev`** to `upstream/dev` with `--force-with-lease`, once, after tagging. Before that, check again for open PRs targeting `dev` and for references to `dev` in `ansible/`. Decide GitHub's default branch (`dev` as mirror, or `future` for now).
+- [ ] **3. Retire the redundant mirrors** `origin/sb-dev` and `origin/sb-master`, if no longer wanted.
+- [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev`, one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR.
+- [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches (`kp/<topic>`). It is rebuilt as needed and is not another long-lived `future`.
+- [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old/future-2026`.
+
+## Branch naming
+
+The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for new branches. SB's repository uses `feature/…` and `maintenance/…`, so `feature/` follows SB's convention. This scheme is proposed; adopt it by updating the branch-prefix rule in the top-level `CLAUDE.md`.
+
+- `feature/<topic>`: based on `dev`, intended for SB; one branch per feature. Fixes use the same prefix. Typical flow:
+  1. Optional internal review: a PR within `CSCfi/Kielipankki-korp-backend` with base `dev` and head `feature/<topic>`.
+  2. After review, a PR from the same branch to `spraakbanken/korp-backend`. Review fixes are added as commits to the same branch, so the branch is not rewritten.
+  3. When running `gh pr create` in this fork, give `--repo` and `--base` explicitly. Otherwise it defaults to SB's repository.
+- `kp/<topic>`: KP-only work not meant for SB (including the interim integration branch).
+- `old/<name>`: tags for dead ends. Tags are never moved or retagged.
+- Ticket numbers go in commit and PR titles, not in branch names.
+
+## Conventions that still hold
+
+- Shared branches are not rebased; merge commits are used (decision 2025-10-22). The one exception is the planned reset of `dev`.
+- Plugin library: `korp.pluginlib` (was `korppluginlib`).
+- Gunicorn on `future` uses sync threads because newer gevent blocked the backend; Ansible must not upgrade the pinned gevent.
+
+## Older pages
+
+Written before the SB code changed in 2024-2026; treat them as history, and note the known wrong or outdated points:
+
+- `Kielipankki-Korp-GitHub-repository-branches`, `Kielipankki-Korp-GitHub-repository-reorganization-and-cleanup`: describe `dev` as the development branch and `future` as a rebased branch; neither is true any more.
+- `Kielipankki-Korp-upgrade-2025`, `Kielipankki-Korp-backend-upgrade,-autumn-2025`, `Kielipankki-Korp-frontend-upgrade,-autumn-2025`: plans from before the decision to stop merging SB into `future`.
+- `Notes-on-the-Korp-developers’-meeting-in-Zoom-on-2022-10-14`: historical.
