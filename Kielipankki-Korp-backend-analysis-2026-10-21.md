@@ -83,4 +83,51 @@ There is no `ACA`/`RES`/`userClass` code in `sb-dev`; the generic license claim 
   5. `sb-dev` needs the `jwt` extra (`pyjwt[crypto]`); `future` pins `PyJWT==2.11.0`.
 - Conclusion: for ACA/RES, the `.info` `License` field and the `userClasses` claim, no code needs porting, only configuration and corpus metadata.
 
-Not analysed: `master`-only features (secondary contexts, protected corpora database, Shibboleth auth and similar) and the `plugins/*` branches.
+## Plugin branches: `Kielipankki-korp-backend-plugins` vs `plugins/*` (added 2026-10-22)
+
+_Added by Claude (Sonnet 5.5) with Claude Code on 2026-10-22, at Jyrki Niemi's request, from `git` in `backend/` and `backend-plugins/` and from reading `ansible/`. Same caveat as above: a snapshot._
+
+`CSCfi/Kielipankki-korp-backend-plugins` (clone `backend-plugins/`) is meant to replace the `plugins/*` branches of `Kielipankki-korp-backend`. Two code generations exist:
+- **Old line** (`korppluginlib`, plugins `test1`-`test3`, ...): `plugins/master` in the backend repo, and `master` in the plugins repo.
+- **New line** (`korp.pluginlib`, 8.2-compatible; `kwicdownload`, `example*` ...): `plugins/dev` in the backend repo, and `dev` and `future` in the plugins repo.
+
+### Relationships
+
+| Plugins repo | Backend repo | Relationship |
+|---|---|---|
+| `dev` (`d658572`) | `plugins/dev` (`d658572`) | The same commit; the plugins repo's history was imported from `plugins/dev`. |
+| `future` (`d658572`) | `plugins/dev` | The same commit as `dev`: `future` is a second name for it. |
+| `master` (`247bb97`, before the merge below) | `plugins/master` (`96fa486`) | Diverged from the merge base `d79c3c5` (2023-11-21): 9 commits on one side, 14 on the other. |
+
+`master` and `plugins/master` differ as follows:
+- 5 commits exist on both sides with different hashes (rebased copies, patch-equivalent): "Removed extra comma (see KP-7111)", the two KP-7838 cleanups, `_disconnect()` with `force_reconnect`, and "Try to reconnect if database connection is in a bad state" (`protectedcorporadb`).
+- Only in `plugins/master`: 6 KP-8688 commits by Sam Hardwick (2025-01-16 to 2025-01-21) adding syslog logging to `korpplugins/logger` (`LOG_USING_NATIVE_PYTHON`, `LOG_USING_SYSLOG`, a `SysLogHandler` on `/dev/log` with facility `LOG_LOCAL0`). The tag commits cancel each other out.
+- Only in the plugins repo's `master`: "Update README.md" (2024-09-10), which drops the outdated text on developing plugins in `plugins/*` branches.
+- Their trees differed only by those changes. A dry-run merge was conflict-free.
+
+### Patches in `plugins/*` that `dev` and `future` lack
+
+- **Syslog logging in `logger`** (KP-8688; already in the plugins repo's `master` since the merge below): `dev` and `future` have no syslog code, and no `config.py.template`; the config options are documented in `korpplugins/logger/README.md`. The old code uses `pluginconf.X`, the new `pluginconf["X"]`. The old code also used `logging.handlers` without importing it.
+- **`protectedcorporadb` reconnect handling** (KP-7838 and later): the old line retries once with a forced reconnect and then raises `ConnectionError`, which the caller handles with its cache (the backend branch `protectedcorporadb-failure-handling` is probably the caller side; not checked). The new line (`58c2ce4`) has no reconnect, and treats all corpora as protected on a database error. These are two different designs, not a missing patch.
+- Not compared: the per-plugin branches (`plugins/logger`, `plugins/protectedcorporadb-master`, ...) against the plugins repo's `plugin-*` branches, and the plugins repo's `master-orig` (9 commits each way relative to `master`).
+
+### What Ansible deploys (`ansible/` on `main`, `518841f`)
+
+The switch is `future_build` (default `False`, set `True` only in `inventories/future/host_vars/korp.yml`). Repos are `CSCfi/...`.
+
+| Component | Production (`future_build: False`; role defaults) | Future |
+|---|---|---|
+| Backend | `Kielipankki-korp-backend`, `master` | the same repo, `future` |
+| Plugins | the same repo, worktree of branch `plugins/master` | `Kielipankki-korp-backend-plugins`, `future` (own clone) |
+| Auth server | the same repo, worktree of `authserver/master` | not used |
+| Corpus configs | not used | `Kielipankki-korp-corpus-config`, `future` |
+| Frontend | `Kielipankki-korp-frontend`, `master`, plus worktrees `config/master`, `plugins/master`, `news/master` | the same repo, `future`, plus `Kielipankki-korp-frontend-config`, `future` |
+| Utilities | `Kielipankki-utilities`, default branch | the same |
+
+Production therefore still depends on `plugins/master` (through `korp_backend_plugin_version` defaulting to `plugins/{{ korp_backend_version }}`, used by `korp-backend-setup-legacy.yaml`), and nothing in Ansible uses `plugins/dev`. The future build installs no `logger` plugin config (its backend config lists only `plugins.auth_jwt`), so the syslog option has no effect there yet. The frontend-vue repository is not referenced by Ansible.
+
+### Merge of `plugins/master` into `master`, 2026-10-22 (pushed)
+
+The relationships above describe the state **before** this merge. Afterwards, the plugins repo's `master` is at `e515a2e` (pushed to `origin/master`), made of the merge commit `5040a93` and "korpplugins.logger: Import logging.handlers explicitly"; the old tip was `247bb97`. `plugins/master` itself is unchanged, so its 6 syslog commits are now in `master`'s history, while `master` still has the README commit that `plugins/master` lacks. Compared with `origin/master`, only the two `logger` files differ (`__init__.py`, `config.py.template`). A functional check with a stub `flask` and `config` and a temporary syslog socket gave the expected handlers for all four combinations of the two options. The follow-up steps are in the plan on the current-state page.
+
+Not analysed: `master`-only features (secondary contexts, protected corpora database, Shibboleth auth and similar).

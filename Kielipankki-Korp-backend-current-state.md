@@ -26,7 +26,9 @@ Remote `origin` is `CSCfi/Kielipankki-korp-backend`, a fork of `spraakbanken/kor
 | `dev-v8.2` | Frozen staging branch from 2024 (SB 8.2.0 plus Jyrki's work), the source of the `t-*` PRs. Superseded by `future`. |
 | `dev` (old, until reset), `dev-v8.0` | Obsolete. To be archived as tags. |
 
-Other long-lived KP branches: `plugins/*` (old plugins, in `backend-plugins` for the 8.2-compatible ones), `corpusconfigs/future`, `authserver/master`, `utils/master`, `utils/convert-corpus-configs`.
+Other long-lived KP branches: `plugins/*` (being replaced by the `Kielipankki-korp-backend-plugins` repository, see [Plugins](#plugins-from-plugins-branches-to-backend-plugins)), `corpusconfigs/future`, `authserver/master`, `utils/master`, `utils/convert-corpus-configs`.
+
+**`plugins/master` must be preserved for now:** the production Ansible setup deploys it as a worktree of this repository (`plugins/master` is the default of `korp_backend_plugin_version`). The future build already uses the plugins repo's `future` branch instead. `plugins/dev` is not used by Ansible.
 
 ## Checking the state
 
@@ -53,7 +55,7 @@ Mostly the changes in `future`; a few come from older branches that `future` doe
 | Old `/corpus_config` features (attribute-list presets, subdirectory templates; from old `dev`) | Jyrki Niemi | | read SB's current `corpus_config` router first; part may be obsolete |
 | Configurable sorting of the `corpus` parameter: config `SORT_CORPORA_DEFAULT` and parameter `sort_corpora=true\|false`, to keep the requested corpus order (commit `28c8cd0`, 2023-01-13, branch `t-config-sort-corpora`; in `dev-v8.2` but not in `future`) | Jyrki Niemi | not in `sb-dev`, which always sorts and deduplicates the parameter in `korp/api/params.py`; a port would change that shared type or the routers | decide first whether any client (the new frontend?) relies on the requested order; port only if so |
 
-Not yet inventoried: `master`-only features that still matter (secondary contexts, protected corpora database, Shibboleth auth and similar) and the `plugins/*` branches.
+Not yet inventoried: `master`-only features that still matter (secondary contexts, protected corpora database, Shibboleth auth and similar). For the `plugins/*` branches see [Plugins](#plugins-from-plugins-branches-to-backend-plugins); the per-plugin branches are not yet compared.
 
 ## Plan
 
@@ -74,6 +76,17 @@ Steps are in order. Mark each as done with the date.
 - [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev`, one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR.
 - [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches (`kp/<topic>`). It is rebuilt as needed and is not another long-lived `future`.
 - [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old/future-<yyyymmdd>`, with the date of its last commit.
+
+## Plugins: from `plugins/*` branches to `backend-plugins`
+
+Decision: the `plugins/*` branches of `Kielipankki-korp-backend` are phased out in favour of the corresponding branches of `Kielipankki-korp-backend-plugins` (clone `backend-plugins/`): `plugins/master` becomes `master` and `plugins/dev` becomes `dev`, with `future` the same commit as `dev` and the one deployed to the future server. Facts and commit lists are in the [analysis page](Kielipankki-Korp-backend-analysis-2026-10-21#plugin-branches-kielipankki-korp-backend-plugins-vs-plugins-added-2026-10-22).
+
+- [x] **P1. Sync `master` with `plugins/master`** (2026-10-22, pushed). `plugins/master` was merged into the plugins repo's `master` (a merge commit, no rebase), and `import logging.handlers` was added to the logger plugin as a separate commit. This brings the KP-8688 syslog option to `master`; `master` now contains everything of `plugins/master`.
+- [ ] **P2. Port the syslog option to `future`** (and `dev`; keep them the same commit): `LOG_USING_NATIVE_PYTHON`, `LOG_USING_SYSLOG` and the `SysLogHandler` in `korpplugins/logger`, with `pluginconf["X"]` and the explicit `logging.handlers` import, and the options documented in `korpplugins/logger/README.md`. Test the four option combinations.
+- [ ] **P3. Decide about `protectedcorporadb` on `future`:** the old line's reconnect and `ConnectionError`-with-cache design (KP-7838) vs the new line's "all corpora protected on error". Check how the 8.2 backend handles it before porting anything.
+- [ ] **P4. Enable the logger plugin and syslog in the future build** (Ansible: `PLUGINS` and `PLUGINS_CONFIG` of the future backend config). It currently loads only `plugins.auth_jwt`.
+- [ ] **P5. Switch production Ansible** from the `plugins/master` worktree to a plain clone of the plugins repo's `master` (a clone task like the one in `korp-backend-setup-future.yaml`, replacing the plugin worktree in `korp-backend-setup-legacy.yaml`). Only after that can `plugins/master` be retired.
+- [ ] **P6. Archive `plugins/*`:** tag `plugins/master` and `plugins/dev` as `old/...-<yyyymmdd>` (the author date of the last commit; the last commit of `plugins/master` is from 2025-01-21), then delete them. The other `plugins/*` branches (per-plugin topic branches) need to be compared with the plugins repo's `plugin-*` branches first; not yet done.
 
 ## Branch naming
 
