@@ -46,7 +46,7 @@ Mostly the changes in `future`; a few come from older branches that `future` doe
 
 | Feature | Author | Classification | Status |
 |---|---|---|---|
-| Plugin library (`korp.pluginlib`: endpoint, callback and subclass plugins, config facility, hook points in `main_handler`, `run_cqp`, `db.sql_execute`) | Jyrki Niemi | | not started |
+| Plugin library (`korp.pluginlib`: endpoint, callback and subclass plugins, config facility, hook points in `main_handler`, `run_cqp`, `db.sql_execute`) | Jyrki Niemi | to be **rethought and reimplemented** for FastAPI, including the hook points; the Flask-era design is a reference, not to be ported as is | not started; blocks the plugin ports below |
 | Custom response MIME type and headers (`make_custom_response`) | Jyrki Niemi | | not started |
 | Report undefined corpora (`/info?strict=true`, `/corpus_info`, `run_cqp` error reporting) | Jyrki Niemi | | not started |
 | ACA/RES, `License` field, `userClasses`, info-file cache invalidation (KP-10997) | Sam Hardwick | probably **config** (`license_claim` set to `userClasses`; SB has its own implementation) | to verify; see the analysis page |
@@ -54,8 +54,23 @@ Mostly the changes in `future`; a few come from older branches that `future` doe
 | Tests (`unit/test_cwb`, fixture `korp_config`, `get_info_value`) | Jyrki Niemi | | not started |
 | Old `/corpus_config` features (attribute-list presets, subdirectory templates; from old `dev`) | Jyrki Niemi | | read SB's current `corpus_config` router first; part may be obsolete |
 | Configurable sorting of the `corpus` parameter: config `SORT_CORPORA_DEFAULT` and parameter `sort_corpora=true\|false`, to keep the requested corpus order (commit `28c8cd0`, 2023-01-13, branch `t-config-sort-corpora`; in `dev-v8.2` but not in `future`) | Jyrki Niemi | not in `sb-dev`, which always sorts and deduplicates the parameter in `korp/api/params.py`; a port would change that shared type or the routers | decide first whether any client (the new frontend?) relies on the requested order; port only if so |
+| Secondary contexts: context parameters of the form `primary/secondary`, e.g. "20 words/1 sentence" (`ctxt`/`ctxt2`; commits `c0819f4`, `8806c20`, `27524bc`, 2024-09, from Korp 2.8's `korp.cgi`; in `master` and branch `f-secondary-contexts` only, not in `dev-v8.2`, `future` or `sb-dev`) | Jyrki Niemi | **to be ported** (SB PR); needs a FastAPI implementation of the context handling, not a copy of the Flask code | not started |
 
-Not yet inventoried: `master`-only features that still matter (secondary contexts, protected corpora database, Shibboleth auth and similar). For the `plugins/*` branches see [Plugins](#plugins-from-plugins-branches-to-backend-plugins); the per-plugin branches are not yet compared.
+### Plugins from `master` (in `backend-plugins`, Flask-era)
+
+None has been ported to `sb-dev`'s FastAPI plugin API. Decided 2026-10-22:
+
+| Plugin | Decision | Status |
+|---|---|---|
+| `charcoder`, `contenthider`, `lemgramcompleter`, `logger`, `kwicdownload` (the last only in the `plugins/dev` line, 2024) | **to be ported**, once the plugin system has been reimplemented | blocked on the plugin library |
+| `shibauth`, `protectedcorporadb` | **obsolete**, not to be ported | – |
+| `plugins/examples` (sample plugins; `example1`–`example3` in the `plugins/dev` line) | will probably be **rewritten** for the new plugin system, not ported | blocked on the plugin library |
+
+The branch `plugins/root` is not a plugin: it is the root commit of the `plugins/*` branches from an earlier approach and needs no porting.
+
+Failing safe on a protected-corpora database error (`get_protected_corpora()` returning all corpora on failure, `9fad1e7`; `protectedcorporadb`: "On db error, all protected") will probably no longer be needed, since `protectedcorporadb` is obsolete; not certain, so check how `sb-dev`'s auth plugins behave when protection information cannot be read. Step P3 below concerns only the old `future` line.
+
+Not yet inventoried: any `master`-only features not covered by the commit analysis (see the analysis page). For the `plugins/*` branches and the `backend-plugins` repository see [Plugins](#plugins-from-plugins-branches-to-backend-plugins); the per-plugin branches are not yet compared.
 
 ## Plan
 
