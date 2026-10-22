@@ -59,15 +59,18 @@ Not yet inventoried: `master`-only features that still matter (secondary context
 Steps are in order. Mark each as done with the date.
 
 - [ ] **1. Archive.** Create annotated tags on the remote, then delete the branches. Each tag message says what the branch contained and why it is not mergeable.
-  - `old/dev-2022-11` on `7618f04` (old `dev`).
-  - `old/f-corpusconfig-attrlist-presets`, `old/f-corpusconfig-corpus-subdir-templates`, `old/f-pluginlib`, `old/dev-v8.0`.
-  - `old/t-corpusconfig-subdir-templates-tests` (not merged into `dev`; has commits not in `future`).
-  - `old/dev-v8.2`, once the 2 patches not in `future` have been checked.
+  - `old/dev-20221109` on `7618f04` (old `dev`). `dev-v8.0` points to the same commit, so it needs no tag of its own (or `old/dev-v8.0-20221109` as a second name).
+  - `old/f-pluginlib-20221006` on `c46d34e` (the old `korppluginlib`).
+  - `old/t-pluginlib-20231115` on `d29c09d` (`korp.pluginlib`; already in `future` and `dev-v8.2`; the main source for porting the plugin library).
+  - `old/f-corpusconfig-attrlist-presets-20220928` on `d0a414f` and `old/f-corpusconfig-corpus-subdir-templates-20220927` on `a328171`.
+  - `old/t-corpusconfig-subdir-templates-tests-20220927` on `01b51df` (not merged into `dev`; has commits not in `future`).
+  - `old/dev-v8.2-20240516` on `48cb22b`, once the 2 patches not in `future` have been checked.
+  - `pr-pluginlib` (in another clone) is to be checked separately; tag it the same way if it is worth keeping.
 - [ ] **2. Reset `dev`** to `upstream/dev` with `--force-with-lease`, once, after tagging. Before that, check again for open PRs targeting `dev` and for references to `dev` in `ansible/`. Decide GitHub's default branch (`dev` as mirror, or `future` for now).
 - [ ] **3. Retire the redundant mirrors** `origin/sb-dev` and `origin/sb-master`, if no longer wanted.
 - [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev`, one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR.
 - [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches (`kp/<topic>`). It is rebuilt as needed and is not another long-lived `future`.
-- [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old/future-2026`.
+- [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old/future-<yyyymmdd>`, with the date of its last commit.
 
 ## Branch naming
 
@@ -78,7 +81,7 @@ The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for ne
   2. After review, a PR from the same branch to `spraakbanken/korp-backend`. Review fixes are added as commits to the same branch, so the branch is not rewritten.
   3. When running `gh pr create` in this fork, give `--repo` and `--base` explicitly. Otherwise it defaults to SB's repository.
 - `kp/<topic>`: KP-only work not meant for SB (including the interim integration branch).
-- `old/<name>`: tags for dead ends. Tags are never moved or retagged.
+- `old/<name>-<yyyymmdd>`: annotated tags for dead ends, named after the old branch plus the author date of its last commit (for example `old/dev-20221109`), so that reused names such as `dev` stay unambiguous. Tags are never moved or retagged.
 - Ticket numbers go in commit and PR titles, not in branch names.
 
 ## Conventions that still hold
