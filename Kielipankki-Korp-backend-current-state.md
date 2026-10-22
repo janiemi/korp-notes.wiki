@@ -38,9 +38,9 @@ Run in `backend/` (remote `upstream` is SB, `origin` is CSCfi):
 - Common ancestor of two branches: `git merge-base <a> <b>`
 - Open PRs targeting a branch: `gh pr list --repo CSCfi/Kielipankki-korp-backend --base <branch>`
 
-## Inventory: KP changes in `future` not in SB `dev`
+## Inventory: KP changes not in SB `dev`
 
-To be classified as **config**, **plugin** (`backend-plugins`) or **SB PR**, and then ported (see the plan). Update the status as features are ported.
+Mostly the changes in `future`; a few come from older branches that `future` does not have. To be classified as **config**, **plugin** (`backend-plugins`) or **SB PR**, and then ported (see the plan). Update the status as features are ported.
 
 | Feature | Author | Classification | Status |
 |---|---|---|---|
@@ -51,6 +51,7 @@ To be classified as **config**, **plugin** (`backend-plugins`) or **SB PR**, and
 | JWT auth (expiry, memcached failure, PyJWT dependency: KP-11290, KP-11570, KP-11765) | Sam Hardwick | mostly covered by `sb-dev`; five differences to check | to verify; see the analysis page |
 | Tests (`unit/test_cwb`, fixture `korp_config`, `get_info_value`) | Jyrki Niemi | | not started |
 | Old `/corpus_config` features (attribute-list presets, subdirectory templates; from old `dev`) | Jyrki Niemi | | read SB's current `corpus_config` router first; part may be obsolete |
+| Configurable sorting of the `corpus` parameter: config `SORT_CORPORA_DEFAULT` and parameter `sort_corpora=true\|false`, to keep the requested corpus order (commit `28c8cd0`, 2023-01-13, branch `t-config-sort-corpora`; in `dev-v8.2` but not in `future`) | Jyrki Niemi | not in `sb-dev`, which always sorts and deduplicates the parameter in `korp/api/params.py`; a port would change that shared type or the routers | decide first whether any client (the new frontend?) relies on the requested order; port only if so |
 
 Not yet inventoried: `master`-only features that still matter (secondary contexts, protected corpora database, Shibboleth auth and similar) and the `plugins/*` branches.
 
@@ -64,7 +65,9 @@ Steps are in order. Mark each as done with the date.
   - `old/t-pluginlib-20231115` on `d29c09d` (`korp.pluginlib`; already in `future` and `dev-v8.2`; the main source for porting the plugin library).
   - `old/f-corpusconfig-attrlist-presets-20220928` on `d0a414f` and `old/f-corpusconfig-corpus-subdir-templates-20220927` on `a328171`.
   - `old/t-corpusconfig-subdir-templates-tests-20220927` on `01b51df` (not merged into `dev`; has commits not in `future`).
-  - `old/dev-v8.2-20240516` on `48cb22b`, once the 2 patches not in `future` have been checked.
+  - `old/dev-v8.2-20240516` on `48cb22b`. Its only 2 patches not in `future` are on their own branches, tagged below.
+  - `old/t-boolean-params-20230113` on `2aeedd1` (true JSON booleans for endpoint parameters; obsolete, as `sb-dev`'s FastAPI endpoints use typed parameters and `parse_bool` is gone).
+  - `old/t-config-sort-corpora-20230113` on `28c8cd0` (`sort_corpora`; see the inventory, the feature is not in `sb-dev`).
   - `pr-pluginlib` (in another clone) is to be checked separately; tag it the same way if it is worth keeping.
 - [ ] **2. Reset `dev`** to `upstream/dev` with `--force-with-lease`, once, after tagging. Before that, check again for open PRs targeting `dev` and for references to `dev` in `ansible/`. Decide GitHub's default branch (`dev` as mirror, or `future` for now).
 - [ ] **3. Retire the redundant mirrors** `origin/sb-dev` and `origin/sb-master`, if no longer wanted.
