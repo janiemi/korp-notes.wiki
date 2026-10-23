@@ -77,20 +77,20 @@ Not yet inventoried: any `master`-only features not covered by the commit analys
 Steps are in order. Mark each as done with the date.
 
 - [ ] **1. Archive.** Create annotated tags on the remote, then delete the branches. Each tag message says what the branch contained and why it is not mergeable.
-  - `old/dev-20221109` on `7618f04` (old `dev`). `dev-v8.0` points to the same commit, so it needs no tag of its own (or `old/dev-v8.0-20221109` as a second name).
-  - `old/f-pluginlib-20221006` on `c46d34e` (the old `korppluginlib`).
-  - `old/t-pluginlib-20231115` on `d29c09d` (`korp.pluginlib`; already in `future` and `dev-v8.2`; the main source for porting the plugin library).
-  - `old/f-corpusconfig-attrlist-presets-20220928` on `d0a414f` and `old/f-corpusconfig-corpus-subdir-templates-20220927` on `a328171`.
-  - `old/t-corpusconfig-subdir-templates-tests-20220927` on `01b51df` (not merged into `dev`; has commits not in `future`).
-  - `old/dev-v8.2-20240516` on `48cb22b`. Its only 2 patches not in `future` are on their own branches, tagged below.
-  - `old/t-boolean-params-20230113` on `2aeedd1` (true JSON booleans for endpoint parameters; obsolete, as `sb-dev`'s FastAPI endpoints use typed parameters and `parse_bool` is gone).
-  - `old/t-config-sort-corpora-20230113` on `28c8cd0` (`sort_corpora`; see the inventory, the feature is not in `sb-dev`).
+  - `old-branch/dev-20221109` on `7618f04` (old `dev`). `dev-v8.0` points to the same commit, so it needs no tag of its own (or `old-branch/dev-v8.0-20221109` as a second name).
+  - `old-branch/f-pluginlib-20221006` on `c46d34e` (the old `korppluginlib`).
+  - `old-branch/t-pluginlib-20231115` on `d29c09d` (`korp.pluginlib`; already in `future` and `dev-v8.2`; the main source for porting the plugin library).
+  - `old-branch/f-corpusconfig-attrlist-presets-20220928` on `d0a414f` and `old-branch/f-corpusconfig-corpus-subdir-templates-20220927` on `a328171`.
+  - `old-branch/t-corpusconfig-subdir-templates-tests-20220927` on `01b51df` (not merged into `dev`; has commits not in `future`).
+  - `old-branch/dev-v8.2-20240516` on `48cb22b`. Its only 2 patches not in `future` are on their own branches, tagged below.
+  - `old-branch/t-boolean-params-20230113` on `2aeedd1` (true JSON booleans for endpoint parameters; obsolete, as `sb-dev`'s FastAPI endpoints use typed parameters and `parse_bool` is gone).
+  - `old-branch/t-config-sort-corpora-20230113` on `28c8cd0` (`sort_corpora`; see the inventory, the feature is not in `sb-dev`).
   - `pr-pluginlib` (in another clone) is to be checked separately; tag it the same way if it is worth keeping.
 - [ ] **2. Reset `dev`** to `upstream/dev` with `--force-with-lease`, once, after tagging. Before that, check again for open PRs targeting `dev` and for references to `dev` in `ansible/`. Decide GitHub's default branch (`dev` as mirror, or `future` for now).
 - [ ] **3. Retire the redundant mirrors** `origin/sb-dev` and `origin/sb-master`, if no longer wanted.
 - [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev`, one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR.
 - [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches (`kp/<topic>`). It is rebuilt as needed and is not another long-lived `future`.
-- [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old/future-<yyyymmdd>`, with the date of its last commit.
+- [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old-branch/future-<yyyymmdd>`, with the date of its last commit.
 
 ## Plugins: from `plugins/*` branches to `backend-plugins`
 
@@ -99,7 +99,7 @@ Decision: the `plugins/*` branches of `Kielipankki-korp-backend` are phased out 
 **Branch policy in the plugins repo (proposed 2026-10-23).** The `plugin-*` branches are to be removed eventually, once the plugins have been ported to the FastAPI plugin system. They are treated as ordinary feature branches, not as a permanent one-branch-per-plugin layout (the earlier idea was that each plugin lives in its own branch, merged to the integration branch `dev` and then `master`):
 - `dev` is the integration branch and `master` the production line; plugin code lives in `korpplugins/<plugin>/`, so merging plugins rarely conflicts.
 - A feature branch is deleted once it is merged. Its history stays in `dev`, and a merged branch left around only hides which branches still hold unmerged work (that is how `plugin-lemgramcompleter` and `plugin-protectedcorporadb-pr5-mistake` went unnoticed). `git branch -r --merged origin/dev` lists the branches that can be deleted without loss.
-- Branches that are not merged and hold something worth keeping get an annotated tag `old/<name>-<yyyymmdd>` (see Branch naming below) before deletion.
+- Branches that are not merged and hold something worth keeping get an annotated tag `old-branch/<name>-<yyyymmdd>` (see Branch naming below) before deletion.
 - New plugin work (including the FastAPI ports) goes on `feature/<plugin>` branches off `dev`, following the naming scheme below, and not on new `plugin-*` branches.
 
 - [x] **P1. Sync `master` with `plugins/master`** (2026-10-22, pushed). `plugins/master` was merged into the plugins repo's `master` (a merge commit, no rebase), and `import logging.handlers` was added to the logger plugin as a separate commit. This brings the KP-8688 syslog option to `master`; `master` now contains everything of `plugins/master`.
@@ -107,7 +107,7 @@ Decision: the `plugins/*` branches of `Kielipankki-korp-backend` are phased out 
 - [ ] **P3. Decide about `protectedcorporadb` on `future`:** the old line's reconnect and `ConnectionError`-with-cache design (KP-7838) vs the new line's "all corpora protected on error". Check how the 8.2 backend handles it before porting anything. Given the decision that `protectedcorporadb` is obsolete, this probably only matters if the Flask-era `future` deployment needs it. The only reconnect implementation on the `korp.pluginlib` base is on the branch `plugin-protectedcorporadb-pr5-mistake` (up to `ce4cfcb`; the later commits revert it), so keep that branch (or a tag of it) until P3 is settled.
 - [ ] **P4. Enable the logger plugin and syslog in the future build** (Ansible: `PLUGINS` and `PLUGINS_CONFIG` of the future backend config). It currently loads only `plugins.auth_jwt`.
 - [ ] **P5. Switch production Ansible** from the `plugins/master` worktree to a plain clone of the plugins repo's `master` (a clone task like the one in `korp-backend-setup-future.yaml`, replacing the plugin worktree in `korp-backend-setup-legacy.yaml`). Only after that can `plugins/master` be retired.
-- [ ] **P6. Archive `plugins/*`:** tag `plugins/master` and `plugins/dev` as `old/...-<yyyymmdd>` (the author date of the last commit; the last commit of `plugins/master` is from 2025-01-21), then delete them. The per-plugin `plugins/*` branches were compared with the plugins repo's `plugin-*` branches on 2026-10-23 (analysis page): for `charcoder`, `contenthider`, `examples`, `kwicdownload`, `logger`, `protectedcorporadb` and `shibauth`, `plugin-X` is identical to or contains `plugins/X` and is merged into `dev`, so these `plugins/X` branches can be archived. `plugins/lemgramcompleter` has an identical tree with `plugin-lemgramcompleter`, which is **not** in `dev` (see P7). `plugins/protectedcorporadb-master` is superseded by the plugins repo's `master` (its 4 extra commits have patch-equivalents there). `plugins/root` needs no porting. The `plugin-*` branches of the plugins repo follow the branch policy above: the 7 merged ones (`charcoder`, `contenthider`, `examples`, `kwicdownload`, `logger`, `protectedcorporadb`, `shibauth`) can be deleted at any time without loss; `plugin-lemgramcompleter` stays until P7 is decided; `plugin-protectedcorporadb-master` is merged into `master` and can be deleted; tag `plugin-protectedcorporadb-pr5-mistake` before deleting it (see P3).
+- [ ] **P6. Archive `plugins/*`:** tag `plugins/master` and `plugins/dev` as `old-branch/...-<yyyymmdd>` (the author date of the last commit; the last commit of `plugins/master` is from 2025-01-21), then delete them. The per-plugin `plugins/*` branches were compared with the plugins repo's `plugin-*` branches on 2026-10-23 (analysis page): for `charcoder`, `contenthider`, `examples`, `kwicdownload`, `logger`, `protectedcorporadb` and `shibauth`, `plugin-X` is identical to or contains `plugins/X` and is merged into `dev`, so these `plugins/X` branches can be archived. `plugins/lemgramcompleter` has an identical tree with `plugin-lemgramcompleter`, which is **not** in `dev` (see P7). `plugins/protectedcorporadb-master` is superseded by the plugins repo's `master` (its 4 extra commits have patch-equivalents there). `plugins/root` needs no porting. The `plugin-*` branches of the plugins repo follow the branch policy above: the 7 merged ones (`charcoder`, `contenthider`, `examples`, `kwicdownload`, `logger`, `protectedcorporadb`, `shibauth`) can be deleted at any time without loss; `plugin-lemgramcompleter` stays until P7 is decided; `plugin-protectedcorporadb-master` is merged into `master` and can be deleted; tag `plugin-protectedcorporadb-pr5-mistake` before deleting it (see P3).
 - [ ] **P7. `lemgramcompleter` on `dev` and `future`:** `dev` and `future` still have the old-API (`korppluginlib`) plugin; the `korp.pluginlib` conversion and the `db.sql_execute` change are only on `plugin-lemgramcompleter` and `plugins/lemgramcompleter` (3 commits not in `dev`). Decide whether to merge `plugin-lemgramcompleter` into `dev` and `future` (keeping them the same commit) or to leave it for the port to the FastAPI plugin system (decision 2026-10-22: `lemgramcompleter` is to be ported once the plugin system has been reimplemented). Either way, keep the branch until then.
 
 ## Branch naming
@@ -119,7 +119,7 @@ The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for ne
   2. After review, a PR from the same branch to `spraakbanken/korp-backend`. Review fixes are added as commits to the same branch, so the branch is not rewritten.
   3. When running `gh pr create` in this fork, give `--repo` and `--base` explicitly. Otherwise it defaults to SB's repository.
 - `kp/<topic>`: KP-only work not meant for SB (including the interim integration branch).
-- `old/<name>-<yyyymmdd>`: annotated tags for dead ends, named after the old branch plus the author date of its last commit (for example `old/dev-20221109`), so that reused names such as `dev` stay unambiguous. Tags are never moved or retagged.
+- `old-branch/<name>-<yyyymmdd>`: annotated tags for dead ends, named after the old branch plus the author date of its last commit (for example `old-branch/dev-20221109`), so that reused names such as `dev` stay unambiguous. Tags are never moved or retagged.
 - Ticket numbers go in commit and PR titles, not in branch names.
 
 ## Conventions that still hold
