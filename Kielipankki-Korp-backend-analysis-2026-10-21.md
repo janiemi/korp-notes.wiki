@@ -109,7 +109,7 @@ _Added by Claude (Sonnet 5.5) with Claude Code on 2026-10-22, at Jyrki Niemi's r
 
 - **Syslog logging in `logger`** (KP-8688; already in the plugins repo's `master` since the merge below): `dev` and `future` have no syslog code, and no `config.py.template`; the config options are documented in `korpplugins/logger/README.md`. The old code uses `pluginconf.X`, the new `pluginconf["X"]`. The old code also used `logging.handlers` without importing it.
 - **`protectedcorporadb` reconnect handling** (KP-7838 and later): the old line retries once with a forced reconnect and then raises `ConnectionError`, which the caller handles with its cache (the backend branch `protectedcorporadb-failure-handling` is probably the caller side; not checked). The new line (`58c2ce4`) has no reconnect, and treats all corpora as protected on a database error. These are two different designs, not a missing patch.
-- Not compared: the per-plugin branches (`plugins/logger`, `plugins/protectedcorporadb-master`, ...) against the plugins repo's `plugin-*` branches, and the plugins repo's `master-orig` (9 commits each way relative to `master`).
+- The per-plugin branches (`plugins/logger`, ...) against the plugins repo's `plugin-*` branches are compared [below](#per-plugin-branches-pluginsx-vs-plugin-x-added-2026-10-23). Not compared: the plugins repo's `master-orig` (9 commits each way relative to `master`).
 
 ### What Ansible deploys (`ansible/` on `main`, `518841f`)
 
@@ -129,5 +129,42 @@ Production therefore still depends on `plugins/master` (through `korp_backend_pl
 ### Merge of `plugins/master` into `master`, 2026-10-22 (pushed)
 
 The relationships above describe the state **before** this merge. Afterwards, the plugins repo's `master` is at `e515a2e` (pushed to `origin/master`), made of the merge commit `5040a93` and "korpplugins.logger: Import logging.handlers explicitly"; the old tip was `247bb97`. `plugins/master` itself is unchanged, so its 6 syslog commits are now in `master`'s history, while `master` still has the README commit that `plugins/master` lacks. Compared with `origin/master`, only the two `logger` files differ (`__init__.py`, `config.py.template`). A functional check with a stub `flask` and `config` and a temporary syslog socket gave the expected handlers for all four combinations of the two options. The follow-up steps are in the plan on the current-state page.
+
+### Per-plugin branches: `plugins/X` vs `plugin-X` (added 2026-10-23)
+
+_Added by Claude (Sonnet 5.5) with Claude Code on 2026-10-23, at Jyrki Niemi's request, from `git` (rev-list, cherry, merge-base, tree diffs) in `backend-plugins/`, with the backend's `plugins/*` branches fetched into temporary refs. Snapshot, as above. In this section `dev` is the plugins repo's `dev` (`d658572`)._
+
+Each plugin has a topic branch in the backend repo, `plugins/X`, and one in the plugins repo, `plugin-X`. The plugins repo has no `plugin-master`, `plugin-dev` or `plugin-root`; the backend's `plugins/root` is only the root commit of the `plugins/*` branches.
+
+| Plugin | `plugins/X` (backend) | `plugin-X` (plugins repo) | Relationship | In `dev`? |
+|---|---|---|---|---|
+| `kwicdownload` | `a17088a` | `a17088a` | Identical. | yes |
+| `protectedcorporadb` | `58c2ce4` | `58c2ce4` | Identical. | yes |
+| `charcoder` | `eeeea06` | `15bd159` | `plugin-` is 2 commits ahead of `plugins/` (conversion to `korp.pluginlib`; "Do not transcode bytes, int, float"). | yes |
+| `contenthider` | `26ccae1` | `b40afca` | 1 ahead (conversion to `korp.pluginlib`). | yes |
+| `examples` | `756f55f` | `79e5b65` | 5 ahead (conversion; `test*` renamed to `example*`; `/info1`, `/count1`). | yes |
+| `logger` | `af9dc26` | `06fa398` | 3 ahead (conversion; Python 3.7+ adapter fix; `filter_result` dict check). | yes |
+| `shibauth` | `cdf02e7` | `9127267` | 1 ahead ("Implement /authenticate, ShibAuth"). | yes |
+| `lemgramcompleter` | `d2a73c8` | `e87c15e` | Different hashes (3 rebased commits each side), **identical trees**: both have the `korp.pluginlib` conversion and `db.sql_execute`. | **no** |
+| `protectedcorporadb-master` | `702d9cf` | `abde91c` | See below. | no (old-API line) |
+| `protectedcorporadb-pr5-mistake` | – | `6d28ad7` | Only in the plugins repo; see below. | no |
+
+- Where `plugin-X` is ahead, `plugins/X` is an ancestor of it: `plugins/X` is the old `korppluginlib` version, `plugin-X` adds the `korp.pluginlib` conversion, and nothing exists only in `plugins/X`.
+- Of the 10 `plugin-*` branches, 7 are ancestors of `dev` (every commit merged): `charcoder`, `contenthider`, `examples`, `kwicdownload`, `logger`, `protectedcorporadb`, `shibauth`.
+- **`lemgramcompleter` is not in `dev`:** 3 commits ("Removed extra comma (KP-7111)", "Convert to use korp.pluginlib", "Use db.sql_execute") are missing there and none is patch-equivalent. `dev` still has the 2021 old-API plugin (`import korppluginlib`, `KorpEndpointPlugin`, no `db.sql_execute`). The converted version exists only on `plugin-lemgramcompleter` and `plugins/lemgramcompleter`. The plugins repo's `master` has the old-API version, not the converted one.
+
+### The `protectedcorporadb` branches
+
+| Branch | Tip | What it is |
+|---|---|---|
+| `plugin-protectedcorporadb` (= backend `plugins/protectedcorporadb`) | `58c2ce4`, 2023-11-15 | The `korp.pluginlib` version: "Convert to use korp.pluginlib", then "On db error, all protected". In `dev`. |
+| `plugin-protectedcorporadb-master` | `abde91c`, 2023-11-21 | The old-API line, ending at the merge of PR #3 (KP-7838, "fix open API"; commits "copy of code from korp2", "remove debug logging", "remove out of context comment"). Fully contained in the plugins repo's `master`, which is 105 commits ahead and 0 behind. |
+| backend `plugins/protectedcorporadb-master` | `702d9cf`, 2024-01-23 | The same line with 4 more commits: two KP-7838 cleanups (Martin Matthiesen, 2023-11-22), `_disconnect()` with `force_reconnect`, "Try to reconnect if database connection is in a bad state" (Sam Hardwick). All 4 are patch-equivalent to commits in the plugins repo's `master` (and `plugins/master`). |
+| `plugin-protectedcorporadb-pr5-mistake` | `6d28ad7`, 2024-01-23 | 6 commits on top of `plugin-protectedcorporadb` (Sam Hardwick). See below. No counterpart in the backend repo. |
+
+Relationships:
+- `plugin-protectedcorporadb` and `plugin-protectedcorporadb-master` diverged at `430a867` ("korpplugins: Add protectedcorporadb"), 3 commits one way (the pluginlib conversion line) and 4 the other (the KP-7838 line).
+- `plugin-protectedcorporadb-pr5-mistake` is `plugin-protectedcorporadb` plus 6 commits: `2e3be2e` (remove an unused parameter), `83ff19d` (retry the connection in a bad state, then raise), `ce4cfcb` (raise connection errors as `ConnectionError`), all 2024-01-22, followed by three reverts of them (`868ba2d`, `3891c3f`, `6d28ad7`, 2024-01-23). The final tree is **identical to `plugin-protectedcorporadb`**. The name and the base suggest PR #5 was made against the new-API line by mistake; the same behaviour was implemented the next day on the old-API line (the four commits above).
+- The commits before the reverts (up to `ce4cfcb`, about +39/-24 lines in `protectedcorporadb/__init__.py`) are the only reconnect and `ConnectionError` handling on the `korp.pluginlib` base. `dev` lacks it. It is a possible starting point if that design is ever needed on the Flask-era `future` line (plan step P3); `protectedcorporadb` is otherwise decided to be obsolete (current-state page).
 
 Not analysed: `master`-only features (secondary contexts, protected corpora database, Shibboleth auth and similar).
