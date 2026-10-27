@@ -1,0 +1,448 @@
+# Kielipankki Korp backend: plan for porting KP features onto SB's FastAPI backend
+
+_Created by Claude (Opus 5.5) with Claude Code on 2026-10-27, from the code of `sb-dev`, `future`, `dev-v8.2`, `master` and the plugin repositories, with the decisions made by Jyrki Niemi on 2026-10-26–27. Later edits may be by others._
+
+**This page covers the Korp backend only.** It complements [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state), which holds the inventory, the overall plan and the conventions; this page is the detailed plan for its step 4 (porting the features). Line numbers refer to `sb-dev` at `212ba62` (2026-10-15) and go stale as `sb-dev` moves. Mark branches as done (with the date) in the inventory of the current-state page.
+
+## Context
+
+KP's backend branches (`future`, `dev-v8.2`, `master`) are Flask-based; SB's `dev` (local `sb-dev`, tip `212ba62`) moved to FastAPI in Feb 2026, so merging is no longer possible (decision in [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state)). KP features are therefore re-implemented on `sb-dev`, one feature branch per feature (group), each proposed to SB as a PR. The largest item is the plugin facility: SB already lets plugins add endpoints (module-level `APIRouter`s, `korp/app.py:477–508`) and one `AUTHORIZER_CLASS`, but has no hooks, so KP's behaviour-modifying plugins (charcoder, contenthider, logger) cannot be ported. Tests come before code changes where the code to be modified lacks them.
+
+Decisions (Jyrki Niemi, 2026-10-26–27):
+- **Plugin hooks:** an object-oriented `Hooks` class (option A), modelled on `Authorizer`. Rejected: plugin-provided ASGI middleware only (fragile, double JSON parsing, hard with NDJSON streaming, contenthider easy to bypass) and a named-hook registry close to `korp.pluginlib` (untyped, global state, unlikely to be accepted by SB).
+- **Plugin discovery:** one `Plugin` object per plugin module carries everything: routes (it is an `APIRouter`, as now), `hooks=`, `lifespan=`, `version=`, `description=`. The loader keeps SB's import-and-scan and reads these attributes from the `Plugin` instances it already finds. `AUTHORIZER_CLASS` stays as it is (SB's own plugins use it). None of `korp.pluginlib`'s loader features are ported (package search path, short names, route renaming, route override, load verbosity); `PLUGINS` lists full module names.
+- **Route renaming and overriding** (deferred, branch 9): a deployer-controlled path-rewrite table (`ROUTE_REWRITES`) applied by a small ASGI middleware before routing. It uses only the public ASGI interface, not FastAPI's routing internals, which changed in 0.142 (`include_router` now keeps a reference to the original router through `_IncludedRouter` instead of copying routes).
+- **Plugin location:** plugins are installed distributions, possibly from several repos, in the backend's venv. `korpplugins` stays an implicit namespace package (it has no `__init__.py`), so several distributions can each provide `korpplugins.<name>`. No SB change is needed.
+- **SQL observation:** SQLAlchemy engine events in the plugin, no core hook.
+- **Plugin lifecycle:** the router `lifespan=` that FastAPI 0.142.2 already merges into the app lifespan (`fastapi/routing.py:240,3397`); no lifecycle code in SB.
+- **Plugin-to-plugin events** (the logger's `log`): standard `logging` plus a filter that reads the hook context.
+- **`/info` lists the loaded plugins:** setting `INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`.
+- **Undefined corpora**, high priority (the frontend is adapted later):
+  - `/info` gets a parameter of its own, because it turns on the slower, thorough CQP check rather than reporting. The name follows SB's descriptive style; `check_corpora=true` is proposed, to be settled in SB's review.
+  - `/corpora/info` keeps `report_undefined_corpora`, with the check method set by `CHECK_AVAILABLE_CORPORA_STRICTLY`.
+- **Also to be ported:** configurable corpus sorting, and secondary contexts (used by 18 KP corpora, `3 line/1 sentence`).
+- **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, corpus subdirectories with `_template.yaml`; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). They are step 10 of the order below.
+- **Skipped:**
+  - the Korp 2.8 `korp.cgi` leftovers (names, `params_z`, DB corpus info, restricted sentences), except TMPDIR, which is ported (branch 10);
+  - custom response MIME types (sb-dev already passes a returned `fastapi.Response` through `api_handler`);
+  - boolean params (pydantic handles them);
+  - `DBCOLLATE_LEMGRAM` (obsolete).
+- **Plugins repo:** after P2 (syslog to `future`), `future` is frozen as the Flask line and `dev` becomes the FastAPI line. Ports go on `feature/<plugin>` branches off `dev`.
+
+## Conventions for all branches
+
+- **Branches and worktrees:**
+  - Backend branches are `feature/<topic>` off `sb-dev` (= `upstream/dev`), or off `dev` once it has been reset to `upstream/dev` (current-state plan step 2).
+  - Each gets its own worktree `backend-wt/<topic>` (check `git worktree list` first), with its own `.venv` from `uv sync --group dev`. Add the venv to the workspace `pyrightconfig.json` and run `/reload-plugins`.
+- **Commits and PRs:**
+  - Merge commits; pushed branches are not rebased.
+  - Ticket numbers (KP Jira) in commit and PR titles are optional. SB cannot see KP's Jira, so a title must make sense without the number. The wiki's rule is updated accordingly.
+  - When Claude does the work, nothing is committed or pushed without Jyrki's explicit request.
+- **Code style, the same as SB's code:**
+  - Full type hints. SB enforces annotations of every function and method through ruff's `ANN` rules and runs pyright in `standard` mode on `korp`, `tests` and `plugins` (`pyproject.toml` `[tool.ruff.lint]`, `[tool.pyright]`).
+  - Modern syntax: `list[str] | None`, `collections.abc` types, `Literal`, `Annotated` parameter aliases in `korp/api/params.py`.
+  - Pydantic request and response models in the routers, with `docs_response(...)` for OpenAPI.
+  - Google-style docstrings (ruff `D`/`DOC`), max line 120.
+  - A CHANGELOG entry under "Unreleased", and a README section where the change is user-visible.
+- **The same checks in the plugins repo:**
+  - Ported plugin code is annotated in the same way.
+  - The plugins repo gets the same ruff and pyright configuration.
+  - For the 3600-line `korpexport` of kwicdownload, per-file `ANN` ignores are acceptable at first, so that the port is not blocked on annotating everything; they are removed later.
+- **Checks to run:** `uv run ruff check`, `uv run ruff format --check`, `uv run pyright` and `uv run pytest` in the worktree. Functional tests need MariaDB (`--db-*` options).
+- **SB issue first:** before the plugin facility PRs, open an issue or discussion on `spraakbanken/korp-backend` describing the design (step 0). Claude drafts the text; Jyrki posts it.
+
+## Backend feature branches
+
+Hard dependencies:
+- 1 → 2
+- 3 → 4 → 5, and 4 → 8
+- the plugin ports that use hooks → 4, and kwicdownload → 5
+- 6, 7 and 10 are independent of the plugin work
+- 9 is independent, but is useful mainly once plugin routes exist
+
+### Suggested order of work
+
+Two principles:
+1. Do first what blocks moving KP's deployment off `future` onto `sb-dev`: data access and correctness first, then operations, then conveniences.
+2. Open small, independent PRs early, so that they are in SB's review while the large hooks PR is written. Post the SB issue (step 0) at once, because SB's response may change branch 4.
+
+| # | Work | Why here |
+|---|---|---|
+| 1 | Step 0 (SB issue) and branch 1 `feature/cwb-tests` | The issue needs SB's turnaround time. Branch 1 is small, quick to review and needed by 2. |
+| 2 | Branch 2 `feature/report-undefined-corpora`, and branch 10 `feature/cqp-tmpdir` alongside it | Branch 2 is high priority, independent of plugins and small to medium. Branch 10 is tiny and independent. |
+| 3 | Plugins repo: P2, then `feature/packaging`, `feature/fastapi-plugin-tests` and `feature/lemgramcompleter` | lemgramcompleter needs only SB's existing router support, so it tests the packaging, the test setup and the endpoint path before the hooks exist. |
+| 4 | Branches 3, 4, 8: `feature/plugin-tests`, `feature/plugin-hooks`, `feature/info-plugins` | The largest item, and it blocks the behaviour-modifying plugins. Start once SB has commented on the issue. |
+| 5 | `contenthider` and `charcoder` ports, developed against the unmerged branch 4 (via `kp/deploy`) | contenthider protects hidden content and charcoder makes queries with special characters work, so both block deployment. charcoder is the simplest hooks plugin, a first check of the API. |
+| 6 | Branch 6 `feature/secondary-contexts` | 18 KP corpora use it. Can run in parallel with 4–5 while reviews are pending. |
+| 7 | `logger` port | Production needs logging; test deployments do not. |
+| 8 | Branch 7 `feature/sort-corpora` | Independent and moderate in size; no client relies on it yet. |
+| 9 | Branch 5 `feature/plugin-internal-calls`, then `kwicdownload` | Large (korpexport), and the frontend currently downloads on the client side. |
+| 10 | `/corpus_config` extensions (deferred) | Useful once KP's corpus-config adopts subdirectories, templates or attribute-list presets. Independent of the rest, so it can move earlier if the corpus-config work needs it. |
+| 11 | Branch 9 `feature/route-rewrites` (deferred) | Needed only for compatibility aliases (old KP endpoint names) or for replacing a core endpoint. The design is fixed now, so it can be pulled forward when needed. |
+| 12 | `examples` rewrite | Documentation last. |
+
+### 0. SB stance (no branch)
+
+Draft an issue for SB covering:
+- the need: KP plugins that filter requests and results and log requests and CQP;
+- the `Plugin`/`Hooks` interface, the call sites and the size of the diff;
+- the guarantee that nothing changes without hook plugins;
+- the `/info` plugin listing.
+
+Adjust the design if SB objects before branch 4 is written.
+
+### 1. `feature/cwb-tests`: regression tests for `CWB.run_cqp` (small PR)
+
+- Port the 4 non-`errors` tests of `future:tests/unit/test_cwb.py` (`eb2952d`) to sb-dev's `CWB(...)` class (`korp/cwb.py`). Build it from `tests/configutils.get_test_settings()` and the `corpora` fixture, and fix the misplaced `scope="session"`.
+- Add `get_info_value(key, lines)` to `tests/testutils.py` (`f523636`).
+- Add a `korp_config`-like fixture only if a test needs it; `tests/configutils.get_korp_config()` already exists.
+- Add unit tests with a mocked `Popen`:
+  - the `set PrettyPrint off;` prefix;
+  - list joining;
+  - `_IGNORED_ERRORS`;
+  - `CQPError`;
+  - abort.
+
+### 2. `feature/report-undefined-corpora` (high priority; source: `future` `60887e7`, `521a864`, `4d83a1c`)
+
+**Tests first:**
+- Extend `tests/functional/test_info.py` and the `/corpora/info` tests to pin the current behaviour, including the 422 that unknown parameters get today.
+- Add a fixture that makes a registry entry which CQP reports as undefined, e.g. a registry file with a bad `HOME`, in a temporary copy of the test registry.
+
+**`korp/cwb.py`:**
+- `CWB.run_cqp(..., errors: Literal["strict", "report", "ignore"] = "strict")`. `report` yields `CQP Error: …` lines before the output; `ignore` drops stderr.
+- Unit tests for all three, porting the 3 remaining `test_cwb` tests.
+
+**`korp/config.py`:** `Settings.CHECK_AVAILABLE_CORPORA_STRICTLY: bool = True`, applying to `/corpora/info`.
+
+**Shared helper:** an async `filter_undefined_corpora(ctx, corpora, strict) -> tuple[list[str], list[str]]`.
+- With `strict`, it selects each corpus in CQP with `errors="report"` and parses ``Corpus `X' is undefined``. Otherwise it checks the registry listing.
+- Results are memcached via `caching.cache_prefix`.
+- CQP runs with `anyio.to_thread.run_sync`, not in the event loop.
+
+**`korp/api/routers/info.py`:**
+- `/info` gets a query model with `check_corpora: bool = False` (name to be confirmed with SB). When true, the `show corpora;` list is filtered through the helper, always with CQP, and the flag is part of the cache key.
+- `CorpusInfoRequest` gets `report_undefined_corpora: bool = False`, and `CorpusInfoResponse` gets `undefined_corpora: list[str] | None`.
+
+**Documentation:**
+- Update README, CHANGELOG and the OpenAPI docs. The docs say that `check_corpora` slows `/info` down, which is why it is not the default; caching mitigates this.
+- `tests/unit/test_response_contracts.py` must still pass.
+
+### 3. `feature/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
+
+**Plugin loading** in `korp/app.py` (L477–508), with fake modules via `monkeypatch.setitem(sys.modules, …)`:
+- routers are included after the core routes;
+- `AUTHORIZER_CLASS` is validated (`TypeError`), and two authorizers give a `RuntimeError`;
+- an `ImportError` propagates;
+- `Plugin.config()` reads `PLUGINS_CONFIG[import_name]`.
+
+**`api_handler` contract matrix**, in the style of `tests/unit/test_handler_errors.py:_make_test_app`:
+- route kinds: dict, async generator, sync generator, returned iterator and `Response`, each with `stream` false and true;
+- the merged JSON;
+- the NDJSON event order: `progress`, `result`, then `complete` with `ok` and `elapsed`;
+- errors before and during streaming;
+- a passed-through `Response` keeps its media type and headers;
+- GET query model vs POST body;
+- a non-JSON POST gives 422.
+
+**Router `lifespan=`:** its merge order relative to the app lifespan (startup after `app.state.cwb` exists, shutdown before `db.close`).
+
+**Contextvar propagation** through `anyio.to_thread.run_sync`, `asyncio.to_thread` and the streaming producer task.
+
+**`/info` response contract**, to pin it before branch 8.
+
+### 4. `feature/plugin-hooks`: the hook facility (main PR)
+
+**New `korp/hooks.py`** (~250 lines with docstrings). It contains `class Hooks`, whose methods are no-ops by default and must all be synchronous and thread-safe:
+- `applies_to(hctx) -> bool`, evaluated once per request;
+- `on_request(hctx)`;
+- `filter_request(hctx, model) -> model | None`;
+- `filter_result(hctx, fragment) -> dict | None`, called per fragment, streaming or not;
+- `on_error(hctx, exc, problem)`;
+- `on_response(hctx, *, status_code, content_length, ok)`;
+- `filter_cqp_input(hctx, command: bytes) -> bytes | None`;
+- `filter_cqp_output(hctx, command, (stdout, stderr), elapsed) -> pair | None`.
+
+A `None` return leaves the value unchanged.
+
+Supporting parts of `korp/hooks.py`:
+- `@dataclass HookContext` with `request`, `ctx`, `route` (the route template), `method`, `started`, `request_model` and the active `hooks` tuple. `state(owner) -> SimpleNamespace` holds per-request plugin state and replaces the `id(request)`-keyed dicts; `elapsed()` gives the elapsed time.
+- A contextvar with `current() -> HookContext | None`, which also reaches CQP worker threads.
+- Dispatch helpers `begin()`, `activate()`, `wrap_fragments()` and `finish()`. The dispatcher calls only the methods a class overrides.
+
+**Error policy:**
+- Exceptions in event hooks are logged and swallowed.
+- Exceptions in filters propagate, as a 500 problem response or an NDJSON error event, so a failing contenthider fails closed.
+- Filters may raise `APIValidationError` to give a 422.
+- Filtered fragments still go through `_validate_result_fragment`.
+
+**`korp/plugin.py`:**
+- `Plugin.__init__(self, name, import_name, *, hooks: type[Hooks] | None = None, version: str | None = None, description: str | None = None, **kwargs)`. `lifespan=` and other `APIRouter` arguments go on to `APIRouter`.
+- A hooks-only plugin is a `Plugin` without routes.
+- Document `lifespan=` and `config()`.
+
+**`korp/app.py`** (+~20 lines):
+- In the plugin loop, collect the `Plugin` instances of each module, in `PLUGINS` order, into `app.state.plugins`. A module with routers but no `Plugin` (e.g. a plain `APIRouter`) still works as before.
+- Validate `hooks` with `issubclass(…, Hooks)`.
+- Instantiate the hook classes in the lifespan next to the authorizer (L318–322), as `app.state.hooks`.
+
+**`korp/handler.py`** (+~40 lines). Every call is a no-op when `app.state.hooks` is empty or missing.
+
+| Where | Call | What it does |
+|---|---|---|
+| After the rate-limit check (~L698) | `begin()` | Sets the contextvar, calls `on_request`, and runs `filter_request` on the `RequestModel` kwarg via `model_copy(update=…)`. For GET requests, filters must not change the common controls. |
+| L778 | `fragments = hooks.wrap_fragments(hctx, result)` | Filters each fragment. |
+| The three error sites (L740, L819, L927) | `on_error` | |
+| The four exits (L758, L776, L846, and the `finally` of `body_iter_stream`) | `finish()` | Counts the streamed bytes. |
+| Start of `body_iter_stream` | `activate(hctx)` | Sets the contextvar in the streaming task. |
+
+**`korp/cwb.py` `run_cqp`** (+~8 lines):
+- `filter_cqp_input` runs before `Popen`.
+- `filter_cqp_output` runs after `communicate`, with the elapsed time.
+- Without a hook context, no hooks run.
+- `run_cwb_scan` stays unhooked.
+
+**Sample and docs:**
+- `plugins/example_hooks.py` as a sample, with a unit test like `tests/unit/test_example_auth_plugin.py`.
+- The README plugin section and CHANGELOG.
+
+**Tests (`tests/unit/test_hooks.py`):**
+- Discovery and order; apps do not share hooks.
+- Responses are identical without hook plugins.
+- `on_request` and `on_response` run exactly once on every path of the branch-3 matrix.
+- When `applies_to` is false, nothing runs, CQP hooks included.
+- `filter_request` works for GET and POST.
+- `filter_result` runs per fragment on all paths, and chains.
+- An `elapsed` key is still rejected.
+- The exception policy (via caplog).
+- `current()` is set inside the route, in worker threads and in the stream producer, and is `None` outside requests.
+- CQP filters with a fake `Popen`, including parallel per-corpus threads.
+
+### 5. `feature/plugin-internal-calls`: let plugin endpoints reuse core results
+
+- Add a public entry point for the concordance: rename `concordance._concordance` or add a public alias. Do the same for other `_x` functions only when a plugin needs them. `info.get_corpus_info` is already usable as it is.
+- Factor `handler.collect_result(fragments) -> dict` out of `api_handler`'s non-streaming branch, and let `api_handler` reuse it (net-neutral in size).
+- Add `hooks.call_internal(ctx, route, func, request, abort_signal)`. It creates a child `HookContext` for the target route, without `on_request` or `on_response`.
+  - `applies_to`, `filter_request`, `filter_result` and the CQP hooks apply to the internal call.
+  - So contenthider also masks downloads, unlike KP's old `internal=True` bypass.
+- Tests: merging, skipped progress events, and the target route's filters being applied.
+- Needed by kwicdownload only. It can be merged into branch 4 if SB prefers one PR.
+
+### 6. `feature/secondary-contexts` (source: `master` `c0819f4`, `8806c20`, `27524bc`)
+
+**Tests first:** functional tests (`tests/functional/test_concordance*.py`) for the current `context`, `left_context`, `right_context` and `default_context` behaviour, including a struct unit such as `1 sentence`. Cover `/concordance`, `/concordance/sample` and `/dependency-relations/sentences`.
+
+**`korp/api/params.py`:** allow `primary/secondary` in `DefaultContextParam` (now `^\d+\s+[\w_-]+$`), and validate per-corpus contexts.
+
+**`korp/api/routers/concordance.py`:**
+- Split each context into the CQP context and `context2` in `parse_parameters` (L458).
+- Trim rows in `query_parse_lines` (L1508) after `_parse_tokens`, updating every item of `matches`.
+- Fix the bug in the old code: in Korp 8, `structs["open"]` is a list of `{tag: {...}}` dicts, so a struct-based right context never matched.
+- The structure of the secondary unit must be visible in the CQP output. Either add it to the CQP `show` list internally and drop it from the output unless it was requested, or document the requirement. Decide while implementing; the first is more robust.
+
+**`korp/api/routers/dependency_relations.py`:** the same for its `default_context`.
+
+### 7. `feature/sort-corpora` (source: `dev-v8.2` `28c8cd0`)
+
+- **Tests first:** pin the current sorted and deduplicated `corpora` and the output order for concordance, frequencies and corpus info.
+- **Setting and parameter:**
+  - add `Settings.SORT_CORPORA_DEFAULT: bool = True`;
+  - add a `sort_corpora: bool | None` field to the request models that take `corpora`, via a shared mixin or a model validator. This is needed because the `AfterValidator` of `CorporaParam` (`korp/api/params.py:14–22`) cannot see other fields.
+  - `CorporaParam` keeps deduplication in request order, and sorting happens in the model validator unless disabled.
+- **Order assumptions:** check `which_hits` and the cache keys and checksums. Keep cache keys order-independent where the output does not depend on order. `CorporaParam` has about 20 uses.
+
+### 8. `feature/info-plugins`: list loaded plugins in `/info` (after 4; small)
+
+- `Settings.INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`. With `info`, each item is `{name, version, description}` from the `Plugin` object.
+- `InfoResponse` (`korp/api/routers/info.py:38`, `extra="forbid"`) gets `plugins: list[str] | list[PluginInfo] | None`, documented in OpenAPI.
+- The list comes from `app.state.plugins`.
+- Tests for the three values, and a response-contract test.
+- SB may want the default to be `none`; accept that in review if they do, and set `names` in KP's configuration.
+
+### 9. `feature/route-rewrites`: renaming and overriding routes (deferred)
+
+**Setting:** `ROUTE_REWRITES: dict[str, str] = {}`, for example `{"/lemgram_complete": "/lemgram-complete", "/concordance": "/kp/concordance"}`.
+
+**Middleware:** a ~25-line pure ASGI middleware, added in `korp/app.py` only when the setting is non-empty. It rewrites `scope["path"]` (and `raw_path`) for exact matches before routing, taking `ROOT_PATH` into account. Korp routes have no path parameters, so exact matches are enough.
+
+The one mechanism covers both cases:
+- **Renaming or aliasing:** an old or site-specific name points to a plugin route; the target name keeps working.
+- **Overriding:** a core path points to a plugin route, which then serves it. The core route becomes unreachable through HTTP, while internal calls and hooks are unaffected.
+
+**OpenAPI shows the aliases.** SB already post-processes the schema: `app.openapi` is replaced by `customize_openapi_response` (`korp/app.py:366–472`). One more step there (~20 lines) applies the table to the generated `paths`:
+- **Alias** (the source is not a core path): copy the target's path item to the alias path.
+  - Give each copied operation a unique `operationId` (e.g. `<target id>__alias_<n>`), which OpenAPI requires.
+  - Add to its description "Alias of `<target>`".
+  - If the value marks the alias as deprecated, set `deprecated: true` (useful for old KP names kept for compatibility).
+- **Override** (the source is a core path): replace the core path item with the plugin target's operations, keeping the core path's `operationId` so that generated clients do not change. Hide the target path from the schema if it is not meant to be called directly.
+
+To support the deprecation flag, the setting's values may be either a target path or `{"target": "/x", "deprecated": true, "hide_target": false}`. The setting's type is then `dict[str, str | RouteRewrite]`, with `RouteRewrite` a small pydantic model.
+
+The `/docs` page then lists the aliases with the target's parameters and responses, and FastAPI's interactive "Try it out" calls the alias path, which the middleware rewrites.
+
+**Startup validation:**
+- every target must be an existing route (error otherwise);
+- a rewrite chain or cycle is an error;
+- each rewrite is logged.
+
+The same branch adds a check for clashes, in which a plugin route has the same path and method as a core route. Today the core route silently wins; the check makes such a clash a startup error that names the plugin.
+
+**Risks, documented in the README:**
+- Overriding a core endpoint can break the API contract that the frontend relies on.
+- It can bypass authorization or caching, if the replacement does not call `check_authorization` or the cache helpers.
+- An overridden core path is documented with the plugin's operations; its API contract is then the plugin's responsibility.
+
+These are why the table is deployer-controlled configuration and not something a plugin can do on its own, and why hooks (`filter_request`, `filter_result`) are the preferred way to modify a core endpoint's behaviour.
+
+**Tests:**
+- rewritten GET and POST requests;
+- `ROOT_PATH`;
+- an unknown target and a cycle at startup;
+- an override serving the plugin route;
+- the OpenAPI schema: an alias path is present with a unique `operationId` and the `deprecated` flag; an overridden path has the plugin's operations; a hidden target is absent;
+- the clash check.
+
+### 10. `feature/cqp-tmpdir`: temporary directory for CQP's `sort` (small; source: `korp.cgi` `61ed6f8`)
+
+- `CWB.run_cqp` already passes a copy of `os.environ` to CQP (`korp/cwb.py`, `env = os.environ.copy()`), so `TMPDIR` in the service's environment works today. However, KP's settings live in `.env`, which pydantic-settings reads without exporting it to `os.environ`.
+- Add `Settings.CQP_TMPDIR: Path | None = None`, passed to the `CWB` constructor in the lifespan. When set, `run_cqp` sets `env["TMPDIR"]`.
+- Tests: a fake `Popen` that captures the environment, with and without the setting. README and `.env.template`.
+
+### Not in this plan
+
+The JWT differences listed on the analysis wiki page (required `exp`, `Protected: yes`, relative `pubkey_file`). They belong in KP's configuration or a small separate PR, if wanted.
+
+## Plugins repo (`backend-plugins`)
+
+### Branch line
+
+Do step P2 of the current-state page on `future` first. After that, `future` stays the frozen Flask line and `dev` becomes the FastAPI line (recorded in the branch policy on the current-state page).
+
+### Task: packaging the plugins (`feature/packaging`, the first plugins-repo branch off `dev`)
+
+A branch of its own, before the test setup and the ports. In detail:
+
+- **One distribution per repo.** `pyproject.toml` defines a distribution named e.g. `kielipankki-korp-plugins`, which provides modules in the implicit namespace package `korpplugins`. Keep `korpplugins/` without an `__init__.py`. Separate distributions per plugin are possible later if versions need to diverge; they are not needed now.
+- **Build backend.** It must handle a namespace package with several subpackages and package data, such as korpexport's formatter modules, which are loaded via `pkgutil`. Check whether `uv_build` supports this; otherwise use `hatchling` (`packages = ["korpplugins"]`). Verify that a built wheel contains every plugin and its data.
+- **Third-party dependencies** become one optional extra per plugin, following the pattern of SB's `jwt` extra for `auth_jwt`. For example:
+  - `kwicdownload = ["openpyxl"]`, replacing the unmaintained, XLS-only `xlwt` with XLSX output (the code change itself belongs to the kwicdownload port);
+  - `all = [...]`, the union of the extras.
+  
+  Only the FastAPI-ported plugins are listed; the obsolete `shibauth` and `protectedcorporadb` are left out of the package, or removed from `dev`.
+- **The backend is not a runtime dependency.** `korp-backend` is not on PyPI, so declaring it would make `pip install` fail. The plugins are installed into the backend's venv anyway. For the plugins repo's own development and tests, a `dev` dependency group gets the backend through `[tool.uv.sources]`, as a path to a backend worktree or a git URL with a ref, plus pytest, ruff and pyright.
+- **Tool configuration:** the ruff and pyright configuration copied from SB's `pyproject.toml` (see Conventions).
+- **Missing dependencies:** a plugin whose extra is missing raises, at import, an `ImportError` whose message names the extra, e.g. `pip install "kielipankki-korp-plugins[kwicdownload]"`. SB's loader re-raises import errors, so the backend refuses to start with a misconfigured `PLUGINS`.
+- **Versions:** each plugin's version is given in its `Plugin(version=…)` object (shown by `/info`), and the distribution has a version of its own.
+- **README:**
+  - installation for development: `uv pip install -e "/path/to/backend-plugins[extras]"` into the backend worktree's `.venv`, and the `uv sync --inexact` gotcha (below);
+  - installation for deployment: `pip install "kielipankki-korp-plugins[extras] @ git+https://github.com/CSCfi/Kielipankki-korp-backend-plugins@<ref>"`;
+  - how to enable plugins with `PLUGINS` and `PLUGINS_CONFIG`.
+- **Ansible** (separate task, together with the deployment switch): install the distribution into the backend venv instead of cloning the repo onto `sys.path`.
+- **Verification:**
+  - In a fresh venv with the backend installed, `pip install .[all]`, then `python -c "import korpplugins.charcoder"` (after its port), and `create_app` with a plugin.
+  - Build a wheel and list its contents.
+  - Install a second test distribution that also provides a `korpplugins.<x>` module, and check that both are importable.
+
+### Installing the plugins distribution
+
+The distribution is installed into the backend's venv, choosing the plugins' extras (here `kwicdownload` and `logger`). With uv, use `uv pip install` with the same arguments; activate the backend's venv first, or pass `--python <backend>/.venv`.
+
+- **From a working directory**, for development:
+  ```
+  pip install -e "/path/to/backend-plugins[kwicdownload,logger]"
+  ```
+  `-e` makes the install editable, so code changes take effect without reinstalling. Changes to `pyproject.toml`, such as new extras or dependencies, need a reinstall. See the `uv sync --inexact` gotcha in the next section.
+- **From git**, for deployment, pinned to a tag or commit:
+  ```
+  pip install "kielipankki-korp-plugins[kwicdownload,logger] @ git+https://github.com/CSCfi/Kielipankki-korp-backend-plugins@v1.0.0"
+  ```
+  A branch name also works, but a pinned ref makes deployments reproducible. Ansible would use this form, with the ref as a variable, as it does now for the repo version.
+- **From a built wheel**, e.g. one attached to a GitHub release or copied to the server:
+  ```
+  pip install "kielipankki_korp_plugins-1.0.0-py3-none-any.whl[kwicdownload,logger]"
+  ```
+
+In each case pip also installs the third-party packages named in the chosen extras, from PyPI. Publishing the distribution itself on PyPI or a private index would add a fourth form (`pip install "kielipankki-korp-plugins[...]"`) but is not needed.
+
+After installing, enable the plugins with `PLUGINS` (full module names, e.g. `["korpplugins.logger", "korpplugins.kwicdownload"]`) and configure them in the plugins YAML file (`PLUGINS_CONFIG_FILE`) or in `PLUGINS_CONFIG`.
+
+### How the app finds plugins from other repos or working directories
+
+The app finds plugins by Python import, so a plugin only has to be importable in the backend's venv. SB's loader calls `importlib.import_module` on each `PLUGINS` entry.
+
+- **Normal case:** each plugin repo is an installable distribution, installed into the backend's venv.
+  - For a working directory: `uv pip install -e /path/to/backend-plugins` (an editable install, so edits take effect without reinstalling).
+  - For deployment: `pip install "kielipankki-korp-plugins[...] @ git+https://…@<ref>"`.
+  - Several repos can be installed side by side. Because `korpplugins` is an implicit namespace package (no `korpplugins/__init__.py`; keep it that way), each can provide its own `korpplugins.<name>` modules. A third party may also use its own top-level package; `PLUGINS` takes full module names.
+- **Gotcha:** `uv sync` in the backend worktree removes packages that are not in SB's lock file, editable plugin installs included. Use `uv sync --inexact`, or reinstall the plugins after syncing; document this in the plugins repo's README.
+- **Without installing**, for quick experiments: put the directory on `PYTHONPATH` in the process environment. This works already. A `.env` setting would not work for this, because pydantic-settings does not export `.env` values to `os.environ`, and imports happen in-process.
+- **If a config-only search path is wanted later:** an optional `PLUGINS_PATH: list[Path]` setting, which the loader prepends to `sys.path` (KP's old `SEARCH_PATH`, ~5 lines). It is not planned now, since installing is cleaner and also installs the plugin's dependencies.
+
+### Testing plugins (`feature/fastapi-plugin-tests`, after `feature/packaging`)
+
+**Unit tests**, with no CWB or DB:
+- Call the `Hooks` methods directly with a fake `HookContext` and sample models and fragments, e.g. charcoder's encoding round trip and contenthider's masking of sb-dev KWIC rows.
+- Call endpoint functions with a fake `Ctx`, as SB's `tests/unit/test_example_auth_plugin.py` does.
+
+**Functional tests:**
+- Use `korp.app.create_app({"TESTING": True, "PLUGINS": ["korpplugins.x"], "PLUGINS_CONFIG": {...}, ...})` with FastAPI's `TestClient`, exercising the plugin through real requests: hooks on `/concordance` (GET, POST, `stream=true`), plugin endpoints, and lifespan startup and shutdown.
+- Note that `TESTING=True` disables plugins unless `PLUGINS` is given explicitly.
+
+**Fixtures:**
+- SB's `tests/conftest.py` imports its helpers as `tests.*`, from the backend root.
+- The plugins repo's root `conftest.py` puts a backend checkout on `sys.path` (from the environment variable `KORP_BACKEND_DIR` or a `--korp-backend-dir` option) and loads SB's fixtures with `pytest_plugins = ["tests.conftest"]`. That gives `corpora`, `database`, `client_factory` and `get_json`, plus `CWBEncoder` for encoding test corpora.
+- Plugin tests live in `korpplugins/<name>/tests/`, so that they don't clash with the backend's `tests` package.
+- Plugins needing special data (hidden structures for contenthider, special characters for charcoder) get small corpora of their own, encoded with `CWBEncoder`.
+- If this coupling to SB's test internals turns out to be brittle, the fallback is to copy a minimal `client_factory` fixture into the plugins repo.
+
+**Checks:** `uv run pytest`, `ruff` and `pyright` in the plugins repo, run against the backend branch the plugins target (`sb-dev`, or `kp/deploy` while the hook PRs are open).
+
+### Plugin ports
+
+Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an updated README. Config is read via `plugin.config(key, default)`, with keys under `PLUGINS_CONFIG["korpplugins.<name>"]`. In order:
+
+1. **`lemgramcompleter`:** a `Plugin` with a route only.
+   - Async SQL with bind parameters, which fixes the SQL injection via `wf`.
+   - Caching with `caching.cache_prefix` and `ctx.cache`.
+   - The endpoint name follows SB's style (e.g. `/lemgram-complete`).
+   - frontend-vue uses Karp, so the endpoint is only useful once the frontend gets an adapter.
+2. **`charcoder`:**
+   - `filter_request` applies to all fields whose name contains `cqp`.
+   - `filter_result` decodes a copy recursively, keys included; cached fragments are never mutated.
+3. **`contenthider`:**
+   - `applies_to` the concordance routes and the dependency-relation sentence routes.
+   - `filter_request` adds the hidden structures to `struct_attributes`.
+   - `filter_result` is rewritten for sb-dev's KWIC shape (the `matches` list, `aligned`, token `structs`). It also masks the values in `structs.open`, which the old plugin leaked.
+4. **`logger`:**
+   - Hook methods: `on_request`, `on_response`, `on_error`, `filter_result` (for hits) and the CQP hooks. CQP time comes from `elapsed` and is summed under a lock, because CQP runs per corpus in parallel.
+   - SQL is logged via `before/after_cursor_execute` listeners registered in the plugin's `lifespan`.
+   - The `loginfo` parameter becomes a header (e.g. `X-Korp-Loginfo`), because SB rejects unknown parameters.
+   - File and syslog handlers are set up in the `lifespan`.
+   - A `logging.Filter` adds request data from `hooks.current()`, so other plugins (and SB's own messages) can log through it.
+5. **`kwicdownload`:**
+   - An `@api_handler(cache_headers=False)` route returning `Response(content, media_type=…, headers={"Content-Disposition": …})`.
+   - Results come via `call_internal`.
+   - `korpexport` is adapted to sb-dev's parameter names and KWIC shape, which is the largest part.
+   - XLSX output uses `openpyxl`, and logging uses standard logging.
+6. **`examples`:** rewritten for the new API (endpoint, hooks, lifespan, custom response, internal call).
+
+## Interim deployment and documentation
+
+- `kp/deploy` (the name may change if colleagues prefer another) is a throwaway branch of `sb-dev` merged with the open feature branches, which KP deploys until SB has merged the PRs (current-state plan step 5). Switching Ansible from `future` is a separate task.
+  - It is rebuilt from scratch only when needed, which means a force-push, an exception to the no-rebase rule that the wiki already allows for this branch. Otherwise new commits on `sb-dev` and on the feature branches are merged into it.
+- After each branch, update the inventory status in `notes-wiki/Kielipankki-Korp-backend-current-state.md`.
+- The decisions above were recorded on the current-state page on 2026-10-27 (inventory classifications, plugins repo `future` frozen after P2, `feature/` prefix, optional ticket numbers, `kp/deploy`), and the branch-prefix rule in the top-level `CLAUDE.md` of the workspace was updated.
+
+## Verification
+
+- **Per branch:** ruff, pyright and pytest as above. New tests must fail without the change where they test new behaviour, and all existing tests must pass unchanged.
+- **Branch 4:** run the full test suite with no hook plugin and with `plugins.example_hooks` loaded. Compare a sample of responses (JSON and `stream=true`) byte for byte, ignoring `elapsed`.
+- **Branch 2:** `/info?check_corpora=true` and `/corpora/info?report_undefined_corpora=true` against a registry with one broken corpus, with `CHECK_AVAILABLE_CORPORA_STRICTLY` both true and false.
+- **Branch 8:** `/info` with each `INFO_SHOW_PLUGINS` value and two plugins loaded.
+- **Branch 9:** start the backend with `ROUTE_REWRITES` containing an alias and an override, then check with curl that both are served by the target routes, and that the server refuses to start with a bad target.
+- **Branch 10:** with `CQP_TMPDIR` set to an empty directory, a large sorted concordance query leaves `sort`'s temporary files there (watch with `inotifywait` or `ls` while it runs).
+- **Branch 6:** one of the 18 KP corpora with `3 line/1 sentence` gives the same KWIC as KP's production Korp (`master`, which has the feature).
+- **End to end, after the plugin ports:**
+  1. Start the backend (`uv run uvicorn korp.main:app`) with KP test corpora and `PLUGINS=["korpplugins.logger","korpplugins.contenthider","korpplugins.charcoder"]`.
+  2. Query `/concordance` with curl: GET and POST, with and without `stream=true`.
+  3. Check the masking, the character decoding and the log file contents, including CQP times and the SQL from `/lexeme-counts`.

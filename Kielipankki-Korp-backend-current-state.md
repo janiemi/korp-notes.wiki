@@ -42,19 +42,22 @@ Run in `backend/` (remote `upstream` is SB, `origin` is CSCfi):
 
 ## Inventory: KP changes not in SB `dev`
 
-Mostly the changes in `future`; a few come from older branches that `future` does not have. To be classified as **config**, **plugin** (`backend-plugins`) or **SB PR**, and then ported (see the plan). Update the status as features are ported.
+Mostly the changes in `future`; a few come from older branches that `future` does not have. Classified as **config**, **plugin** (`backend-plugins`) or **SB PR**, and then ported. The detailed plan, with one `feature/<topic>` branch per feature and the order of work, is in [Kielipankki Korp backend: plan for porting KP features onto SB's FastAPI backend](Kielipankki-Korp-backend-porting-plan) (2026-10-27); "branch N" below refers to it. Update the status as features are ported.
 
 | Feature | Author | Classification | Status |
 |---|---|---|---|
-| Plugin library (`korp.pluginlib`: endpoint, callback and subclass plugins, config facility, hook points in `main_handler`, `run_cqp`, `db.sql_execute`) | Jyrki Niemi | to be **rethought and reimplemented** for FastAPI, including the hook points; the Flask-era design is a reference, not to be ported as is | not started; blocks the plugin ports below |
-| Custom response MIME type and headers (`make_custom_response`) | Jyrki Niemi | | not started |
-| Report undefined corpora (`/info?strict=true`, `/corpus_info`, `run_cqp` error reporting) | Jyrki Niemi | | not started |
+| Plugin library (`korp.pluginlib`: endpoint, callback and subclass plugins, config facility, hook points in `main_handler`, `run_cqp`, `db.sql_execute`) | Jyrki Niemi | **reimplemented** for FastAPI as SB PRs (decided 2026-10-26–27): a `Hooks` class (like SB's `Authorizer`) called in `api_handler` and `CWB.run_cqp`, one `Plugin` object per plugin module (`hooks=`, `lifespan=`, `version=`, `description=`), SQL via SQLAlchemy events, lifecycle via the router `lifespan=`. Loader features of `korp.pluginlib` (search path, short names, route renaming and override) are not ported; renaming and overriding come later as a path-rewrite table (`ROUTE_REWRITES`, branch 9) | branches 3, 4 (hooks), 5 (internal calls), 8 (`/info` plugin listing), 9 (deferred); not started; blocks the plugin ports below |
+| Custom response MIME type and headers (`make_custom_response`) | Jyrki Niemi | **not needed**: `sb-dev`'s `api_handler` passes a returned `fastapi.Response` through | – |
+| Report undefined corpora (`/info?strict=true`, `/corpus_info`, `run_cqp` error reporting) | Jyrki Niemi | **SB PR**, high priority (frontend adapted later): `run_cqp(errors=...)`, `/info?check_corpora=true` (name to be settled with SB), `/corpora/info?report_undefined_corpora=true` with `CHECK_AVAILABLE_CORPORA_STRICTLY` | branch 2; not started |
 | ACA/RES, `License` field, `userClasses`, info-file cache invalidation (KP-10997) | Sam Hardwick | probably **config** (`license_claim` set to `userClasses`; SB has its own implementation) | to verify; see the analysis page |
 | JWT auth (expiry, memcached failure, PyJWT dependency: KP-11290, KP-11570, KP-11765) | Sam Hardwick | mostly covered by `sb-dev`; five differences to check | to verify; see the analysis page |
-| Tests (`unit/test_cwb`, fixture `korp_config`, `get_info_value`) | Jyrki Niemi | | not started |
-| Old `/corpus_config` features (attribute-list presets, subdirectory templates; from old `dev`) | Jyrki Niemi | | read SB's current `corpus_config` router first; part may be obsolete |
-| Configurable sorting of the `corpus` parameter: config `SORT_CORPORA_DEFAULT` and parameter `sort_corpora=true\|false`, to keep the requested corpus order (commit `28c8cd0`, 2023-01-13, branch `t-config-sort-corpora`; in `dev-v8.2` but not in `future`) | Jyrki Niemi | not in `sb-dev`, which always sorts and deduplicates the parameter in `korp/api/params.py`; a port would change that shared type or the routers | decide first whether any client (the new frontend?) relies on the requested order; port only if so |
-| Secondary contexts: context parameters of the form `primary/secondary`, e.g. "20 words/1 sentence" (`ctxt`/`ctxt2`; commits `c0819f4`, `8806c20`, `27524bc`, 2024-09, from Korp 2.8's `korp.cgi`; in `master` and branch `f-secondary-contexts` only, not in `dev-v8.2`, `future` or `sb-dev`) | Jyrki Niemi | **to be ported** (SB PR); needs a FastAPI implementation of the context handling, not a copy of the Flask code | not started |
+| Tests (`unit/test_cwb`, fixture `korp_config`, `get_info_value`) | Jyrki Niemi | **SB PR** (tests only) | branch 1; not started |
+| Old `/corpus_config` features (attribute-list presets, extra presets, subdirectory templates; from old `dev`) | Jyrki Niemi | all still missing from `sb-dev`'s `corpus_config` router; **deferred** (decided 2026-10-26): to be ported later, as KP's `corpus-config` is flat for now | not planned in detail |
+| Configurable sorting of the `corpus` parameter: config `SORT_CORPORA_DEFAULT` and parameter `sort_corpora=true\|false`, to keep the requested corpus order (commit `28c8cd0`, 2023-01-13, branch `t-config-sort-corpora`; in `dev-v8.2` but not in `future`) | Jyrki Niemi | **SB PR** (decided 2026-10-26); `sb-dev` always sorts and deduplicates the parameter in `korp/api/params.py` | branch 7; not started |
+| Secondary contexts: context parameters of the form `primary/secondary`, e.g. "20 words/1 sentence" (`ctxt`/`ctxt2`; commits `c0819f4`, `8806c20`, `27524bc`, 2024-09, from Korp 2.8's `korp.cgi`; in `master` and branch `f-secondary-contexts` only, not in `dev-v8.2`, `future` or `sb-dev`) | Jyrki Niemi | **to be ported** (SB PR); needs a FastAPI implementation of the context handling, not a copy of the Flask code. Used by 18 KP corpora (`3 line/1 sentence`) | branch 6; not started |
+| Temporary directory for CQP's `sort` (`TMPDIR`; Korp 2.8 `korp.cgi` `61ed6f8`, 2016) | Jyrki Niemi | **SB PR**: setting `CQP_TMPDIR`, because `.env` settings are not exported to the environment of CQP | branch 10; not started |
+| Other Korp 2.8 `korp.cgi` features not in Korp 8 (`names`, `params_z`, corpus info from a database, `RESTRICTED_SENTENCES_CORPORA_FILE`) | Jyrki Niemi | **obsolete** (decided 2026-10-26) | – |
+| Boolean parameters (`t-boolean-params`), `DBCOLLATE_LEMGRAM` | Jyrki Niemi | **obsolete**: pydantic parses booleans; `sb-dev`'s SQL has no collation clause | – |
 
 ### Plugins from `master` (in `backend-plugins`, Flask-era)
 
@@ -62,7 +65,7 @@ None has been ported to `sb-dev`'s FastAPI plugin API. Decided 2026-10-22:
 
 | Plugin | Decision | Status |
 |---|---|---|
-| `charcoder`, `contenthider`, `lemgramcompleter`, `logger`, `kwicdownload` (the last only in the `plugins/dev` line, 2024) | **to be ported**, once the plugin system has been reimplemented | blocked on the plugin library |
+| `charcoder`, `contenthider`, `lemgramcompleter`, `logger`, `kwicdownload` (the last only in the `plugins/dev` line, 2024) | **to be ported**, once the plugin system has been reimplemented; `lemgramcompleter` needs only endpoint support, which `sb-dev` already has, so it goes first. The plugins repo is first made an installable distribution (`feature/packaging`) with one extra per plugin for its third-party dependencies; see the porting plan | blocked on the plugin library (except `lemgramcompleter`) |
 | `shibauth`, `protectedcorporadb` | **obsolete**, not to be ported | – |
 | `plugins/examples` (sample plugins; `example1`–`example3` in the `plugins/dev` line) | will probably be **rewritten** for the new plugin system, not ported | blocked on the plugin library |
 
@@ -88,8 +91,8 @@ Steps are in order. Mark each as done with the date.
   - `pr-pluginlib` (in another clone) is to be checked separately; tag it the same way if it is worth keeping.
 - [ ] **2. Reset `dev`** to `upstream/dev` with `--force-with-lease`, once, after tagging. Before that, check again for open PRs targeting `dev` and for references to `dev` in `ansible/`. Decide GitHub's default branch (`dev` as mirror, or `future` for now).
 - [ ] **3. Retire the redundant mirrors** `origin/sb-dev` and `origin/sb-master`, if no longer wanted.
-- [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev`, one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR.
-- [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches (`kp/<topic>`). It is rebuilt as needed and is not another long-lived `future`.
+- [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev` (or `sb-dev` until `dev` has been reset), one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR. Details and order: [porting plan](Kielipankki-Korp-backend-porting-plan).
+- [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches, named `kp/deploy` (decided 2026-10-27; may be renamed if colleagues prefer). New commits are merged into it; it is rebuilt from scratch (force-pushed) only when needed, and is not another long-lived `future`.
 - [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old-branch/future-<yyyymmdd>`, with the date of its last commit.
 
 ## Plugins: from `plugins/*` branches to `backend-plugins`
@@ -101,6 +104,7 @@ Decision: the `plugins/*` branches of `Kielipankki-korp-backend` are phased out 
 - A feature branch is deleted once it is merged. Its history stays in `dev`, and a merged branch left around only hides which branches still hold unmerged work (that is how `plugin-lemgramcompleter` and `plugin-protectedcorporadb-pr5-mistake` went unnoticed). `git branch -r --merged origin/dev` lists the branches that can be deleted without loss.
 - Branches that are not merged and hold something worth keeping get an annotated tag `old-branch/<name>-<yyyymmdd>` (see Branch naming below) before deletion.
 - New plugin work (including the FastAPI ports) goes on `feature/<plugin>` branches off `dev`, following the naming scheme below, and not on new `plugin-*` branches.
+- **`dev` becomes the FastAPI line; `future` is frozen** (decided 2026-10-26). After P2 (syslog to `future` and `dev`), `future` stays at that commit as the Flask-era line deployed with the backend's `future`, and only `dev` receives the FastAPI ports. The rule that `dev` and `future` are the same commit then no longer holds.
 
 - [x] **P1. Sync `master` with `plugins/master`** (2026-10-22, pushed). `plugins/master` was merged into the plugins repo's `master` (a merge commit, no rebase), and `import logging.handlers` was added to the logger plugin as a separate commit. This brings the KP-8688 syslog option to `master`; `master` now contains everything of `plugins/master`.
 - [ ] **P2. Port the syslog option to `future`** (and `dev`; keep them the same commit): `LOG_USING_NATIVE_PYTHON`, `LOG_USING_SYSLOG` and the `SysLogHandler` in `korpplugins/logger`, with `pluginconf["X"]` and the explicit `logging.handlers` import, and the options documented in `korpplugins/logger/README.md`. Test the four option combinations.
@@ -112,15 +116,15 @@ Decision: the `plugins/*` branches of `Kielipankki-korp-backend` are phased out 
 
 ## Branch naming
 
-The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for new branches. SB's repository uses `feature/…` and `maintenance/…`, so `feature/` follows SB's convention. This scheme is proposed; adopt it by updating the branch-prefix rule in the top-level `CLAUDE.md`.
+The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for new branches. SB's repository uses `feature/…` and `maintenance/…`, so `feature/` follows SB's convention. Adopted on 2026-10-27 (the branch-prefix rule in the top-level `CLAUDE.md` was updated).
 
 - `feature/<topic>`: based on `dev`, intended for SB; one branch per feature. Fixes use the same prefix. Typical flow:
   1. Optional internal review: a PR within `CSCfi/Kielipankki-korp-backend` with base `dev` and head `feature/<topic>`.
   2. After review, a PR from the same branch to `spraakbanken/korp-backend`. Review fixes are added as commits to the same branch, so the branch is not rewritten.
   3. When running `gh pr create` in this fork, give `--repo` and `--base` explicitly. Otherwise it defaults to SB's repository.
-- `kp/<topic>`: KP-only work not meant for SB (including the interim integration branch).
+- `kp/<topic>`: KP-only work not meant for SB, including the interim integration branch `kp/deploy` (plan step 5).
 - `old-branch/<name>-<yyyymmdd>`: annotated tags for dead ends, named after the old branch plus the author date of its last commit (for example `old-branch/dev-20221109`), so that reused names such as `dev` stay unambiguous. Tags are never moved or retagged.
-- Ticket numbers go in commit and PR titles, not in branch names.
+- Ticket numbers do not go in branch names. In commit and PR titles they are optional (decided 2026-10-27): SB cannot see KP's Jira, so a title must make sense without the number.
 
 ## Conventions that still hold
 
