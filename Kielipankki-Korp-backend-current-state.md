@@ -91,7 +91,7 @@ Steps are in order. Mark each as done with the date.
   - `pr-pluginlib` (in another clone) is to be checked separately; tag it the same way if it is worth keeping.
 - [ ] **2. Reset `dev`** to `upstream/dev` with `--force-with-lease`, once, after tagging. Before that, check again for open PRs targeting `dev` and for references to `dev` in `ansible/`. Decide GitHub's default branch (`dev` as mirror, or `future` for now).
 - [ ] **3. Retire the redundant mirrors** `origin/sb-dev` and `origin/sb-master`, if no longer wanted.
-- [ ] **4. Port features** from the inventory as `feature/<topic>` branches off `dev` (or `sb-dev` until `dev` has been reset), one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR. Details and order: [porting plan](Kielipankki-Korp-backend-porting-plan).
+- [ ] **4. Port features** from the inventory as `feature/<topic>`, `fix/<topic>` or `test/<topic>` branches off `dev` (or `sb-dev` until `dev` has been reset), one per feature, each proposed to SB as a PR. Check SB's stance (an issue or discussion) before spending effort on a large PR. Details and order: [porting plan](Kielipankki-Korp-backend-porting-plan).
 - [ ] **5. Interim deployment.** Until SB accepts the PRs, KP's deployment may need a throwaway integration branch built from `dev` plus the open PR branches, named `kp/deploy` (decided 2026-10-27; may be renamed if colleagues prefer). New commits are merged into it; it is rebuilt from scratch (force-pushed) only when needed, and is not another long-lived `future`.
 - [ ] **6. Phase out `future`:** once nothing deploys it, convert it to the tag `old-branch/future-<yyyymmdd>`, with the date of its last commit.
 
@@ -116,10 +116,14 @@ Decision: the `plugins/*` branches of `Kielipankki-korp-backend` are phased out 
 
 ## Branch naming
 
-The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for new branches. SB's repository uses `feature/…` and `maintenance/…`, so `feature/` follows SB's convention. Adopted on 2026-10-27 (the branch-prefix rule in the top-level `CLAUDE.md` was updated).
+The older prefixes (`t-`, `f-`, `feat-`, `fix-`, `KP-NNNN-`) are not used for new branches. SB's repository uses `feature/…` and `maintenance/…`. Adopted on 2026-10-27; revised on 2026-10-30, when SB asked to reserve `feature/` for actual features and to use `fix/` for fixes and `test/` for branches that contain only test changes (the branch-prefix rule in the top-level `CLAUDE.md` was updated).
 
-- `feature/<topic>`: based on `dev`, intended for SB; one branch per feature. Fixes use the same prefix. Typical flow:
-  1. Optional internal review: a PR within `CSCfi/Kielipankki-korp-backend` with base `dev` and head `feature/<topic>`.
+- `feature/<topic>`: a new feature, based on `dev`, intended for SB; one branch per feature.
+- `fix/<topic>`: a bug fix, otherwise like `feature/<topic>`.
+- `test/<topic>`: a branch that contains only changes to tests, otherwise like `feature/<topic>`.
+
+  All three follow the same flow:
+  1. Optional internal review: a PR within `CSCfi/Kielipankki-korp-backend` with base `dev` and head `<prefix>/<topic>`.
   2. After review, a PR from the same branch to `spraakbanken/korp-backend`. Review fixes are added as commits to the same branch, so the branch is not rewritten.
   3. When running `gh pr create` in this fork, give `--repo` and `--base` explicitly. Otherwise it defaults to SB's repository.
 - `kp/<topic>`: KP-only work not meant for SB, including the interim integration branch `kp/deploy` (plan step 5).

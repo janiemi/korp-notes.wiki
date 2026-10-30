@@ -32,7 +32,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
 ## Conventions for all branches
 
 - **Branches and worktrees:**
-  - Backend branches are `feature/<topic>` off `sb-dev` (= `upstream/dev`), or off `dev` once it has been reset to `upstream/dev` (current-state plan step 2).
+  - Backend branches are `feature/<topic>` (new features), `fix/<topic>` (bug fixes) or `test/<topic>` (tests only; SB reserves `feature/` for actual features, see current-state page) off `sb-dev` (= `upstream/dev`), or off `dev` once it has been reset to `upstream/dev` (current-state plan step 2).
   - Each gets its own worktree `backend-wt/<topic>` (check `git worktree list` first), with its own `.venv` from `uv sync --group dev`. Add the venv to the workspace `pyrightconfig.json` and run `/reload-plugins`.
 - **Commits and PRs:**
   - Merge commits; pushed branches are not rebased.
@@ -68,10 +68,10 @@ Two principles:
 
 | # | Work | Why here |
 |---|---|---|
-| 1 | Step 0 (SB issue) and branch 1 `feature/cwb-tests` | The issue needs SB's turnaround time. Branch 1 is small, quick to review and needed by 2. |
+| 1 | Step 0 (SB issue) and branch 1 `test/cwb-tests` | The issue needs SB's turnaround time. Branch 1 is small, quick to review and needed by 2. |
 | 2 | Branch 2 `feature/report-undefined-corpora`, and branch 10 `feature/cqp-tmpdir` alongside it | Branch 2 is high priority, independent of plugins and small to medium. Branch 10 is tiny and independent. |
-| 3 | Plugins repo: P2, then `feature/packaging`, `feature/fastapi-plugin-tests` and `feature/lemgramcompleter` | lemgramcompleter needs only SB's existing router support, so it tests the packaging, the test setup and the endpoint path before the hooks exist. |
-| 4 | Branches 3, 4, 8: `feature/plugin-tests`, `feature/plugin-hooks`, `feature/info-plugins` | The largest item, and it blocks the behaviour-modifying plugins. Start once SB has commented on the issue. |
+| 3 | Plugins repo: P2, then `feature/packaging`, `test/fastapi-plugin-tests` and `feature/lemgramcompleter` | lemgramcompleter needs only SB's existing router support, so it tests the packaging, the test setup and the endpoint path before the hooks exist. |
+| 4 | Branches 3, 4, 8: `test/plugin-tests`, `feature/plugin-hooks`, `feature/info-plugins` | The largest item, and it blocks the behaviour-modifying plugins. Start once SB has commented on the issue. |
 | 5 | `contenthider` and `charcoder` ports, developed against the unmerged branch 4 (via `kp/deploy`) | contenthider protects hidden content and charcoder makes queries with special characters work, so both block deployment. charcoder is the simplest hooks plugin, a first check of the API. |
 | 6 | Branch 6 `feature/secondary-contexts` | 18 KP corpora use it. Can run in parallel with 4–5 while reviews are pending. |
 | 7 | `logger` port | Production needs logging; test deployments do not. |
@@ -91,7 +91,7 @@ Draft an issue for SB covering:
 
 Adjust the design if SB objects before branch 4 is written.
 
-### 1. `feature/cwb-tests`: regression tests for `CWB.run_cqp` (small PR)
+### 1. `test/cwb-tests`: regression tests for `CWB.run_cqp` (small PR)
 
 - Port the 4 non-`errors` tests of `future:tests/unit/test_cwb.py` (`eb2952d`) to sb-dev's `CWB(...)` class (`korp/cwb.py`). Build it from `tests/configutils.get_test_settings()` and the `corpora` fixture, and fix the misplaced `scope="session"`.
 - Add `get_info_value(key, lines)` to `tests/testutils.py` (`f523636`).
@@ -128,7 +128,7 @@ Adjust the design if SB objects before branch 4 is written.
 - Update README, CHANGELOG and the OpenAPI docs. The docs say that `check_corpora` slows `/info` down, which is why it is not the default; caching mitigates this.
 - `tests/unit/test_response_contracts.py` must still pass.
 
-### 3. `feature/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
+### 3. `test/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
 
 **Plugin loading** in `korp/app.py` (L477–508), with fake modules via `monkeypatch.setitem(sys.modules, …)`:
 - routers are included after the core routes;
@@ -378,7 +378,7 @@ The app finds plugins by Python import, so a plugin only has to be importable in
 - **Without installing**, for quick experiments: put the directory on `PYTHONPATH` in the process environment. This works already. A `.env` setting would not work for this, because pydantic-settings does not export `.env` values to `os.environ`, and imports happen in-process.
 - **If a config-only search path is wanted later:** an optional `PLUGINS_PATH: list[Path]` setting, which the loader prepends to `sys.path` (KP's old `SEARCH_PATH`, ~5 lines). It is not planned now, since installing is cleaner and also installs the plugin's dependencies.
 
-### Testing plugins (`feature/fastapi-plugin-tests`, after `feature/packaging`)
+### Testing plugins (`test/fastapi-plugin-tests`, after `feature/packaging`)
 
 **Unit tests**, with no CWB or DB:
 - Call the `Hooks` methods directly with a fake `HookContext` and sample models and fragments, e.g. charcoder's encoding round trip and contenthider's masking of sb-dev KWIC rows.
@@ -431,7 +431,7 @@ Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an 
 - `kp/deploy` (the name may change if colleagues prefer another) is a throwaway branch of `sb-dev` merged with the open feature branches, which KP deploys until SB has merged the PRs (current-state plan step 5). Switching Ansible from `future` is a separate task.
   - It is rebuilt from scratch only when needed, which means a force-push, an exception to the no-rebase rule that the wiki already allows for this branch. Otherwise new commits on `sb-dev` and on the feature branches are merged into it.
 - After each branch, update the inventory status in `notes-wiki/Kielipankki-Korp-backend-current-state.md`.
-- The decisions above were recorded on the current-state page on 2026-10-27 (inventory classifications, plugins repo `future` frozen after P2, `feature/` prefix, optional ticket numbers, `kp/deploy`), and the branch-prefix rule in the top-level `CLAUDE.md` of the workspace was updated.
+- The decisions above were recorded on the current-state page on 2026-10-27 (inventory classifications, plugins repo `future` frozen after P2, branch prefixes (`feature/`, later also `fix/` and `test/`), optional ticket numbers, `kp/deploy`), and the branch-prefix rule in the top-level `CLAUDE.md` of the workspace was updated.
 
 ## Verification
 
