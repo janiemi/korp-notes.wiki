@@ -111,13 +111,16 @@ Adjust the design if SB objects before branch 4 is written.
 
 **`korp/cwb.py`:**
 - `CWB.run_cqp(..., errors: Literal["strict", "report", "ignore"] = "strict")`. `report` yields `CQP Error: …` lines before the output; `ignore` drops stderr.
-- Unit tests for all three, porting the 3 remaining `test_cwb` tests.
+  - With `report`, every error line starts with `CQP Error: `, including stderr output that CQP does not prefix itself. For example, a registry file that CQP cannot parse adds `REGISTRY ERROR …` to stderr of every CQP call. The Flask original stopped parsing at the first line without the prefix, so such a file hid all undefined corpora.
+- Unit tests for all three, porting the 4 `errors` tests of `future`'s `test_cwb`.
+- `CWB.find_undefined_corpora(corpora, strict=True) -> list[str]`, synchronous, so that it can be tested without the app.
+  - With `strict`, it selects each corpus in CQP with `errors="report"` and parses ``Corpus ``X'' is undefined`` (CQP 3.5.1 quotes the name with two backquotes and two single quotes). It reads every line, without stopping at the first one that is not an error.
+  - Otherwise it checks that each corpus has a registry file.
 
-**`korp/config.py`:** `Settings.CHECK_AVAILABLE_CORPORA_STRICTLY: bool = True`, applying to `/corpora/info`.
+**`korp/config.py`:** `Settings.CHECK_AVAILABLE_CORPORA_STRICTLY: bool = False`, applying to `/corpora/info`. The default is the faster registry check (changed from `True` on 2026-11-02).
 
-**Shared helper:** an async `filter_undefined_corpora(ctx, corpora, strict) -> tuple[list[str], list[str]]`.
-- With `strict`, it selects each corpus in CQP with `errors="report"` and parses ``Corpus `X' is undefined``. Otherwise it checks the registry listing.
-- Results are memcached via `caching.cache_prefix`.
+**Shared helper:** an async `filter_undefined_corpora(ctx, corpora, strict) -> tuple[list[str], list[str]]` in the info router, wrapping `CWB.find_undefined_corpora`.
+- Results are memcached via `caching.cache_prefix`, under the `multi` prefix. They are therefore invalidated only when a registry or `.info` file changes; after repairing a corpus's data, `touch` its registry file (documented in the README).
 - CQP runs with `anyio.to_thread.run_sync`, not in the event loop.
 
 **`korp/api/routers/info.py`:**
