@@ -35,9 +35,11 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
   - Backend branches are `feature/<topic>` (new features), `fix/<topic>` (bug fixes) or `test/<topic>` (tests only; SB reserves `feature/` for actual features, see current-state page) off `sb-dev` (= `upstream/dev`), or off `dev` once it has been reset to `upstream/dev` (current-state plan step 2).
   - Each gets its own worktree `backend-wt/<topic>` (check `git worktree list` first), with its own `.venv` from `uv sync --group dev`. Add the venv to the workspace `pyrightconfig.json` and run `/reload-plugins`.
 - **Commits and PRs:**
-  - Merge commits; pushed branches are not rebased.
+  - Merge commits; shared branches (such as `dev` and `future`) are never rebased. SB merges PRs with merge commits that keep the individual commits (e.g. #21, #41–45), so the commit series is what SB reviews and keeps in its history.
+  - A branch is a series of atomic commits: each is self-contained and passes the checks, and tests that pin existing behaviour go in their own commit before the change. A tiny branch may be a single commit.
+  - Unpushed commits may still be fixed: fixup commits are squashed in with `git rebase --autosquash`. Pushed commits of `feature/`, `fix/` and `test/` branches are normally followed by new commits instead of being rewritten, but Jyrki may explicitly ask for a rewrite, which is then pushed with `--force-with-lease`. Rewriting a branch with an open PR can confuse SB's review, so it is best done before the PR is opened.
   - Ticket numbers (KP Jira) in commit and PR titles are optional. SB cannot see KP's Jira, so a title must make sense without the number. The wiki's rule is updated accordingly.
-  - When Claude does the work, nothing is committed or pushed without Jyrki's explicit request.
+  - When Claude does the work, it first proposes the commit series, then implements and shows one commit at a time. Jyrki's approval of a commit is the explicit request to make it, and he may let Claude make the rest of the series without confirmations. Nothing is pushed without Jyrki's explicit request.
 - **Code style, the same as SB's code:**
   - Full type hints. SB enforces annotations of every function and method through ruff's `ANN` rules and runs pyright in `standard` mode on `korp`, `tests` and `plugins` (`pyproject.toml` `[tool.ruff.lint]`, `[tool.pyright]`).
   - Modern syntax: `list[str] | None`, `collections.abc` types, `Literal`, `Annotated` parameter aliases in `korp/api/params.py`.
@@ -48,7 +50,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
   - Ported plugin code is annotated in the same way.
   - The plugins repo gets the same ruff and pyright configuration.
   - For the 3600-line `korpexport` of kwicdownload, per-file `ANN` ignores are acceptable at first, so that the port is not blocked on annotating everything; they are removed later.
-- **Checks to run:** `uv run ruff check`, `uv run ruff format --check`, `uv run pyright` and `uv run pytest` in the worktree. Functional tests need MariaDB (`--db-*` options).
+- **Checks to run:** `uv run ruff check`, `uv run ruff format --check`, `uv run pyright` and `uv run pytest` in the worktree. Functional tests need MariaDB (`--db-*` options). For each commit, run the tests relevant to it; before the last commit of a branch, run the full suite.
 - **SB issue first:** before the plugin facility PRs, open an issue or discussion on `spraakbanken/korp-backend` describing the design (step 0). Claude drafts the text; Jyrki posts it.
 
 ## Backend feature branches
