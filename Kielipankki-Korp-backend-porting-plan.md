@@ -21,7 +21,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
   - `/info` gets a parameter of its own, because it turns on the slower, thorough CQP check rather than reporting. The name follows SB's descriptive style; `check_corpora=true` is proposed, to be settled in SB's review.
   - `/corpora/info` keeps `report_undefined_corpora`, with the check method set by `CHECK_AVAILABLE_CORPORA_STRICTLY`.
 - **Also to be ported:** configurable corpus sorting, and secondary contexts (used by 18 KP corpora, `3 line/1 sentence`).
-- **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, corpus subdirectories with `_template.yaml`; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). They are step 10 of the order below.
+- **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, and `_template.yaml` templates for corpus subdirectories; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). Subdirectories themselves are in `sb-dev` since `58bc566` (see the current-state inventory). They are step 10 of the order below.
 - **Skipped:**
   - the Korp 2.8 `korp.cgi` leftovers (names, `params_z`, DB corpus info, restricted sentences), except TMPDIR, which is ported (branch 10);
   - custom response MIME types (sb-dev already passes a returned `fastapi.Response` through `api_handler`);
@@ -79,7 +79,7 @@ Two principles:
 | 7 | `logger` port | Production needs logging; test deployments do not. |
 | 8 | Branch 7 `feature/sort-corpora` | Independent and moderate in size; no client relies on it yet. |
 | 9 | Branch 5 `feature/plugin-internal-calls`, then `kwicdownload` | Large (korpexport), and the frontend currently downloads on the client side. |
-| 10 | `/corpus_config` extensions (deferred) | Useful once KP's corpus-config adopts subdirectories, templates or attribute-list presets. Independent of the rest, so it can move earlier if the corpus-config work needs it. |
+| 10 | `/corpus_config` extensions (deferred) | Useful once KP's corpus-config adopts templates or attribute-list presets (subdirectories already work in `sb-dev`). Independent of the rest, so it can move earlier if the corpus-config work needs it. |
 | 11 | Branch 9 `feature/route-rewrites` (deferred) | Needed only for compatibility aliases (old KP endpoint names) or for replacing a core endpoint. The design is fixed now, so it can be pulled forward when needed. |
 | 12 | `examples` rewrite | Documentation last. |
 
