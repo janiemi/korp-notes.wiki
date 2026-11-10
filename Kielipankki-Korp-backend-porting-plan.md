@@ -11,6 +11,7 @@ KP's backend branches (`future`, `dev-v8.2`, `master`) are Flask-based; SB's `de
 Decisions (Jyrki Niemi, 2026-10-26–27):
 - **Plugin hooks:** an object-oriented `Hooks` class (option A), modelled on `Authorizer`. Rejected: plugin-provided ASGI middleware only (fragile, double JSON parsing, hard with NDJSON streaming, contenthider easy to bypass) and a named-hook registry close to `korp.pluginlib` (untyped, global state, unlikely to be accepted by SB).
 - **Plugin discovery:** one `Plugin` object per plugin module carries everything: routes (it is an `APIRouter`, as now), `hooks=`, `lifespan=`, `version=`, `description=`. The loader keeps SB's import-and-scan and reads these attributes from the `Plugin` instances it already finds. `AUTHORIZER_CLASS` stays as it is (SB's own plugins use it). None of `korp.pluginlib`'s loader features are ported (package search path, short names, route renaming, route override, load verbosity); `PLUGINS` lists full module names.
+  - Note (2026-11-10): SB's `c5ee7e2` added a module-level plugin hook: the loader calls a module's `setup(app)`, if it has one, after including its routers and before checking `AUTHORIZER_CLASS` (used by SB's `plugins/matomo.py` to add middleware). SB thus uses module-level names for both, so SB may prefer module-level names (e.g. a `HOOKS_CLASS`) to `Plugin` attributes; weigh this before the hooks PR. A plugin lifespan could also be registered in `setup()`.
 - **Route renaming and overriding** (deferred, branch 9): a deployer-controlled path-rewrite table (`ROUTE_REWRITES`) applied by a small ASGI middleware before routing. It uses only the public ASGI interface, not FastAPI's routing internals, which changed in 0.142 (`include_router` now keeps a reference to the original router through `_IncludedRouter` instead of copying routes).
 - **Plugin location:** plugins are installed distributions, possibly from several repos, in the backend's venv. `korpplugins` stays an implicit namespace package (it has no `__init__.py`), so several distributions can each provide `korpplugins.<name>`. No SB change is needed.
 - **SQL observation:** SQLAlchemy engine events in the plugin, no core hook.
@@ -135,8 +136,9 @@ Adjust the design if SB objects before branch 4 is written.
 
 ### 3. `test/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
 
-**Plugin loading** in `korp/app.py` (L477–508), with fake modules via `monkeypatch.setitem(sys.modules, …)`:
+**Plugin loading** in `korp/app.py` (L477–512 at `bf35188`), with fake modules via `monkeypatch.setitem(sys.modules, …)`:
 - routers are included after the core routes;
+- a module's `setup(app)` is called once, with the app, after its routers are included;
 - `AUTHORIZER_CLASS` is validated (`TypeError`), and two authorizers give a `RuntimeError`;
 - an `ImportError` propagates;
 - `Plugin.config()` reads `PLUGINS_CONFIG[import_name]`.
@@ -270,6 +272,8 @@ Supporting parts of `korp/hooks.py`:
 
 **Middleware:** a ~25-line pure ASGI middleware, added in `korp/app.py` only when the setting is non-empty. It rewrites `scope["path"]` (and `raw_path`) for exact matches before routing, taking `ROOT_PATH` into account. Korp routes have no path parameters, so exact matches are enough.
 
+**Alternative** (since SB's `c5ee7e2`, 2026-11-04): a plugin can add the middleware itself in its `setup(app)`, as `plugins/matomo.py` does, so the rewriting would need no SB change. Its `setup()` could also wrap `app.openapi` for the OpenAPI step below, but wrapping SB's `customize_openapi_response` from a plugin is more fragile than a step in core.
+
 The one mechanism covers both cases:
 - **Renaming or aliasing:** an old or site-specific name points to a plugin route; the target name keeps working.
 - **Overriding:** a core path points to a plugin route, which then serves it. The core route becomes unreachable through HTTP, while internal calls and hooks are unaffected.
@@ -369,7 +373,7 @@ The distribution is installed into the backend's venv, choosing the plugins' ext
 
 In each case pip also installs the third-party packages named in the chosen extras, from PyPI. Publishing the distribution itself on PyPI or a private index would add a fourth form (`pip install "kielipankki-korp-plugins[...]"`) but is not needed.
 
-After installing, enable the plugins with `PLUGINS` (full module names, e.g. `["korpplugins.logger", "korpplugins.kwicdownload"]`) and configure them in the plugins YAML file (`PLUGINS_CONFIG_FILE`) or in `PLUGINS_CONFIG`.
+After installing, enable the plugins with `PLUGINS` (full module names, e.g. `["korpplugins.logger", "korpplugins.kwicdownload"]`) and configure them in `PLUGINS_CONFIG`, a JSON object keyed by module name, in the environment or `.env` (in `.env`, enclose multi-line JSON in single quotes). SB removed the YAML plugin configuration file (`PLUGINS_CONFIG_FILE`) in `bf35188` (2026-11-09).
 
 ### How the app finds plugins from other repos or working directories
 
