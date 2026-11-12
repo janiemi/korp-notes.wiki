@@ -109,31 +109,32 @@ Adjust the design if SB objects before branch 4 is written.
 
 ### 2. `feature/report-undefined-corpora` (high priority; source: `future` `60887e7`, `521a864`, `4d83a1c`)
 
-**Tests first:**
-- Extend `tests/functional/test_info.py` and the `/corpora/info` tests to pin the current behaviour, including the 422 that unknown parameters get today.
-- Add a fixture that makes a registry entry which CQP reports as undefined, e.g. a registry file with a bad `HOME`, in a temporary copy of the test registry.
+Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstream/dev` `382219f` on 2026-11-12 (commits `10fb39e`, `bfb8bff`, `37afe55`, `4af9de7`). This is the final design; it departs from the original plan where noted.
+
+**Tests first** (`10fb39e`): pin the current behaviour of `/info` and `/corpora/info` with undefined corpora, including the 422 for unknown parameters. The fixture `registry_with_corpus_without_data` is a temporary copy of the test registry with a corpus whose `HOME` does not exist (outside the registry directory, as Korp reads every entry in it as a registry file).
 
 **`korp/cwb.py`:**
-- `CWB.run_cqp(..., errors: Literal["strict", "report", "ignore"] = "strict")`. `report` yields `CQP Error: …` lines before the output; `ignore` drops stderr.
-  - With `report`, every error line starts with `CQP Error: `, including stderr output that CQP does not prefix itself. For example, a registry file that CQP cannot parse adds `REGISTRY ERROR …` to stderr of every CQP call. The Flask original stopped parsing at the first line without the prefix, so such a file hid all undefined corpora.
-- Unit tests for all three, porting the 4 `errors` tests of `future`'s `test_cwb`.
-- `CWB.find_undefined_corpora(corpora, select_in_cqp=True) -> list[str]`, synchronous, so that it can be tested without the app. (The argument was `strict` in KP; renamed so as not to clash with `run_cqp(errors="strict")`.)
-  - With `select_in_cqp`, it selects each corpus in CQP with `errors="report"` and parses ``Corpus ``X'' is undefined`` (CQP 3.5.1 quotes the name with two backquotes and two single quotes). It reads every line, without stopping at the first one that is not an error.
-  - Otherwise it checks that each corpus has a registry file.
+- No error-reporting mode in `run_cqp` (the plan had `run_cqp(errors=...)`; the review replaced it). A preparatory commit (`bfb8bff`) splits the private `_run_cqp_process`, which returns CQP's decoded output and error output, out of `run_cqp`, and adds `_iter_error_messages`, which splits the error output into messages.
+- `CWB.find_undefined_corpora(corpora, select_in_cqp=True) -> list[str]`, synchronous, so that it can be tested without the app.
+  - With `select_in_cqp`, it selects all the corpora in one CQP run in child mode and parses ``Corpus ``X'' is undefined`` from the error output, also when CWB prints its own error first (e.g. for an unreadable data file). Registry errors are ignored. An end-of-line marker after the selections detects CQP terminating early, which raises `CQPError`.
+  - Otherwise it lists the registry directory once (`os.scandir`).
+  - Ids that CQP cannot select (not matching `[a-z_][a-z0-9_-]*`, or the CQP keywords `mu`, `tab` and `null`) are always undefined and never passed to CQP.
 
-**`korp/config.py`:** no new setting. `CHECK_AVAILABLE_CORPORA_STRICTLY` (KP) was dropped in favour of the fallback in `/corpora/info` described below.
-
-**Shared helper:** an async, private `_split_undefined_corpora(ctx, corpora, select_in_cqp, cache_result) -> tuple[list[str], list[str]]` in the info router, wrapping `CWB.find_undefined_corpora` (KP's `filter_undefined_corpora`).
-- Only the results of the CQP check are memcached (checking the registry files is cheaper than a cache lookup), and not when the caller caches its own result (`/info`). They are memcached via `caching.cache_prefix`, under the `multi` prefix. They are therefore invalidated only when a registry or `.info` file changes; after repairing a corpus's data, `touch` its registry file (documented in the README).
-- CQP runs with `anyio.to_thread.run_sync`, not in the event loop.
+**`korp/config.py`:** no new setting; `CHECK_AVAILABLE_CORPORA_STRICTLY` (KP) was dropped in favour of the fallback in `/corpora/info`.
 
 **`korp/api/routers/info.py`:**
-- `/info` gets a query model with `exclude_undefined_corpora: bool = False` (name to be confirmed with SB). When true, the `show corpora;` list is filtered through the helper, always with CQP, and the flag is part of the cache key.
-- `CorpusInfoRequest` gets `report_undefined_corpora: bool = False`, and `CorpusInfoResponse` gets `undefined_corpora: list[str] | None`. With it, `/corpora/info` first checks only the registry files; only if getting the information then fails with an undefined corpus, it selects the remaining corpora in CQP and gets the information again.
+- `/info` gets the query model `InfoQuery` with `exclude_undefined_corpora: bool = False` (name to be confirmed with SB). When true, it runs the CQP check on the `show corpora;` list in a worker thread and leaves out the undefined corpora from `corpora` and `protected_corpora`; protected corpora without a registry file are kept. The whole result is cached under `info_exclude_undefined_corpora`.
+- `CorpusInfoRequest` gets `report_undefined_corpora: bool = False`, and `CorpusInfoResponse` gets `undefined_corpora: list[str] | None`. `/corpora/info` first checks only the registry files. If getting the information then fails with any `CQPError` (the message alone is not reliable), it runs the CQP check on all the requested corpora and retries without the undefined ones, or re-raises the error if there are no more.
+- The private helper `_split_undefined_corpora(ctx, corpora, select_in_cqp)` runs `find_undefined_corpora` with `anyio.to_thread.run_sync` and memcaches only the result of the CQP check (key `undefined_corpora_<hash>` under the `multi` prefix).
+- Cached results are invalidated only when a registry or `.info` file changes: after installing, repairing or removing a corpus's data, touch its registry file and refresh the cache (documented in the README).
 
-**Documentation:**
-- Update README, CHANGELOG and the OpenAPI docs. The docs say that `exclude_undefined_corpora` slows `/info` down, which is why it is not the default; caching mitigates this.
-- `tests/unit/test_response_contracts.py` must still pass.
+**Documentation:** README section "Undefined corpora", CHANGELOG, the OpenAPI descriptions (including `InfoResponse`) and `tests/README.md`.
+
+**Known limitations, for the PR description:**
+- While a corpus stays unreadable, every `report_undefined_corpora` request repeats the failing `get_corpus_info` and the CQP check.
+- `find_undefined_corpora` takes no abort signal.
+- Question for SB: should `/info` ignore `cache=false` with `exclude_undefined_corpora`?
+- Related upstream issues: see "Upstream issues found" in the current-state page.
 
 ### 3. `test/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
 
