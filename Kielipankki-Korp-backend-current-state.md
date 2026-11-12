@@ -75,6 +75,15 @@ Failing safe on a protected-corpora database error (`get_protected_corpora()` re
 
 Not yet inventoried: any `master`-only features not covered by the commit analysis (see the analysis page). For the `plugins/*` branches and the `backend-plugins` repository see [Plugins](#plugins-from-plugins-branches-to-backend-plugins); the per-plugin branches were compared on 2026-10-23 (see the analysis page).
 
+## Upstream issues found (to report to SB)
+
+Problems in SB's code found while porting KP features that the porting branches do not fix. Add the issue link when one is reported, and the commit when SB fixes it.
+
+| Issue | Found | Effect | Status |
+|---|---|---|---|
+| `CWB.run_cqp` keeps only the first CQP error, and drops it if it matches `_IGNORED_ERRORS` (`korp/cwb.py`) | review of `feature/report-undefined-corpora`, 2026-11-10 | In a batch of commands, such as the one `get_corpus_info` runs, an ignored error for an earlier corpus (e.g. `cl->range && cl->size > 0`) hides a later "corpus is undefined" error. CQP's `info` then prints the previous corpus's data, which is returned under the undefined corpus's id. Happens with or without `report_undefined_corpora`. | not reported |
+| With `plugins.auth` or `plugins.auth_jwt`, one unreadable registry corpus makes `/info` fail (`fetch_protection_info` in `plugins/protection_cwb.py`) | same review, 2026-11-11 | `get_protected_corpora` runs `X; info;` in CQP for every corpus in `show corpora`, so a corpus whose data cannot be read raises `CQPError` and `/info` returns 400, with or without `exclude_undefined_corpora`. The `get_protected_corpora(auth_ctx)` interface cannot take a filtered corpus list. | fix planned in `fix/protection-info-undefined-corpora`, stacked on `feature/report-undefined-corpora` because it needs `CWB.find_undefined_corpora`; to be created after that branch's review. Check whether CSC's authorizer uses `protection_cwb`. |
+
 ## Plan
 
 Steps are in order. Mark each as done with the date.
