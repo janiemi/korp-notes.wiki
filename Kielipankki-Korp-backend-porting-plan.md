@@ -19,7 +19,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
 - **Plugin-to-plugin events** (the logger's `log`): standard `logging` plus a filter that reads the hook context.
 - **`/info` lists the loaded plugins:** setting `INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`.
 - **Undefined corpora**, high priority (the frontend is adapted later):
-  - `/info` gets a parameter of its own, because it turns on the slower, thorough CQP check rather than reporting. The name follows SB's style of naming the effect on the response (`include_combined`, `expand_prequeries`): `exclude_undefined_corpora=true` (renamed from `check_corpora` on 2026-11-05), to be settled in SB's review.
+  - `/info` gets a parameter of its own, because it turns on the slower, thorough CQP check rather than reporting. The name follows SB's style of naming the effect on the response (`include_combined`, `expand_prequeries`): `exclude_undefined_corpora=true` (renamed from `check_corpora` on 2026-11-05), accepted by SB in PR #72.
   - `/corpora/info` keeps `report_undefined_corpora`. It first checks only the registry files and selects the corpora in CQP only if getting the information then fails, so it needs no setting for the check method (`CHECK_AVAILABLE_CORPORA_STRICTLY` was dropped).
 - **Also to be ported:** configurable corpus sorting, and secondary contexts (used by 18 KP corpora, `3 line/1 sentence`).
 - **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, and `_template.yaml` templates for corpus subdirectories; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). Subdirectories themselves are in `sb-dev` since `58bc566` (see the current-state inventory). They are step 10 of the order below.
@@ -36,7 +36,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
   - Backend branches are `feature/<topic>` (new features), `fix/<topic>` (bug fixes) or `test/<topic>` (tests only; SB reserves `feature/` for actual features, see current-state page) off `sb-dev` (= `upstream/dev`), or off `dev` once it has been reset to `upstream/dev` (current-state plan step 2).
   - Each gets its own worktree `backend-wt/<topic>` (check `git worktree list` first), with its own `.venv` from `uv sync --group dev`. Add the venv to the workspace `pyrightconfig.json` and run `/reload-plugins`.
 - **Commits and PRs:**
-  - Merge commits; shared branches (such as `dev` and `future`) are never rebased. SB merges PRs with merge commits that keep the individual commits (e.g. #21, #41–45), so the commit series is what SB reviews and keeps in its history.
+  - Merge commits; shared branches (such as `dev` and `future`) are never rebased. SB keeps the individual commits of a PR, so the commit series is what SB reviews and keeps in its history. Up to #45 (2025-11), SB merged PRs with merge commits (e.g. #21, #41–45); since #67 (2026-10-29), SB uses "rebase and merge": the commits are replayed onto `dev` with new SHAs (author and author date kept, Martin Hammarstedt as committer) and no merge commit. So a merged branch is not an ancestor of `sb-dev`; check it with `git cherry sb-dev <branch>` (all `-` = merged), and branch follow-up work off `sb-dev`, not off the merged branch.
   - A branch is a series of atomic commits: each is self-contained and passes the checks, and tests that pin existing behaviour go in their own commit before the change. A tiny branch may be a single commit.
   - Unpushed commits may still be fixed: fixup commits are squashed in with `git rebase --autosquash`. Pushed commits of `feature/`, `fix/` and `test/` branches are normally followed by new commits instead of being rewritten, but Jyrki may explicitly ask for a rewrite, which is then pushed with `--force-with-lease`. Rewriting a branch with an open PR can confuse SB's review, so it is best done before the PR is opened.
   - Before a branch is pushed for a PR, it is reviewed with `/review-changes`, a Claude Code skill in the upgrade workspace (not versioned). It reviews the code, naming, security, documentation and commit messages in steps, each approved by Jyrki, and folds the fixes into the commits as fixups, so the series is final before it is published. Security reviews use the [threat model](Kielipankki-Korp-threat-model). (Added 2026-11-10.)
@@ -109,7 +109,7 @@ Adjust the design if SB objects before branch 4 is written.
 
 ### 2. `feature/report-undefined-corpora` (high priority; source: `future` `60887e7`, `521a864`, `4d83a1c`)
 
-Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstream/dev` `382219f` on 2026-11-12 (commits `10fb39e`, `bfb8bff`, `37afe55`, `4af9de7`). This is the final design; it departs from the original plan where noted.
+Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstream/dev` `382219f` on 2026-11-12 (commits `10fb39e`, `bfb8bff`, `37afe55`, `4af9de7`). **Merged** by SB on 2026-11-13 as PR #72 (rebase merge: `7c1a93b`, `ca8ba2e`, `7d5f994`, `aa0a1a3`), without changes. This is the final design; it departs from the original plan where noted.
 
 **Tests first** (`10fb39e`): pin the current behaviour of `/info` and `/corpora/info` with undefined corpora, including the 422 for unknown parameters. The fixture `registry_with_corpus_without_data` is a temporary copy of the test registry with a corpus whose `HOME` does not exist (outside the registry directory, as Korp reads every entry in it as a registry file).
 
@@ -123,18 +123,18 @@ Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstre
 **`korp/config.py`:** no new setting; `CHECK_AVAILABLE_CORPORA_STRICTLY` (KP) was dropped in favour of the fallback in `/corpora/info`.
 
 **`korp/api/routers/info.py`:**
-- `/info` gets the query model `InfoQuery` with `exclude_undefined_corpora: bool = False` (name to be confirmed with SB). When true, it runs the CQP check on the `show corpora;` list in a worker thread and leaves out the undefined corpora from `corpora` and `protected_corpora`; protected corpora without a registry file are kept. The whole result is cached under `info_exclude_undefined_corpora`.
+- `/info` gets the query model `InfoQuery` with `exclude_undefined_corpora: bool = False`. When true, it runs the CQP check on the `show corpora;` list in a worker thread and leaves out the undefined corpora from `corpora` and `protected_corpora`; protected corpora without a registry file are kept. The whole result is cached under `info_exclude_undefined_corpora`.
 - `CorpusInfoRequest` gets `report_undefined_corpora: bool = False`, and `CorpusInfoResponse` gets `undefined_corpora: list[str] | None`. `/corpora/info` first checks only the registry files. If getting the information then fails with any `CQPError` (the message alone is not reliable), it runs the CQP check on all the requested corpora and retries without the undefined ones, or re-raises the error if there are no more.
 - The private helper `_split_undefined_corpora(ctx, corpora, select_in_cqp)` runs `find_undefined_corpora` with `anyio.to_thread.run_sync` and memcaches only the result of the CQP check (key `undefined_corpora_<hash>` under the `multi` prefix).
 - Cached results are invalidated only when a registry or `.info` file changes: after installing, repairing or removing a corpus's data, touch its registry file and refresh the cache (documented in the README).
 
 **Documentation:** README section "Undefined corpora", CHANGELOG, the OpenAPI descriptions (including `InfoResponse`) and `tests/README.md`.
 
-**Known limitations, for the PR description:**
-- While a corpus stays unreadable, every `report_undefined_corpora` request repeats the failing `get_corpus_info` and the CQP check.
-- `find_undefined_corpora` takes no abort signal.
-- Question for SB: should `/info` ignore `cache=false` with `exclude_undefined_corpora`?
-- Related upstream issues: see "Upstream issues found" in the current-state page.
+**Known limitations**, stated in the PR, and SB's answers (2026-11-13):
+- While a corpus stays unreadable, every `report_undefined_corpora` request repeats the failing `get_corpus_info` and the CQP check. SB: fine for now, to be revisited if it becomes a problem.
+- `find_undefined_corpora` takes no abort signal. SB: fine to leave for later.
+- Question for SB: should `/info` ignore `cache=false` with `exclude_undefined_corpora`? SB added the general setting `ALLOW_CACHE_BYPASS` instead (`7a3df86`, default `false`), so `cache=false` takes effect only where a deployer enables it.
+- Related upstream issues: see "Upstream issues found" in the current-state page. SB welcomes PRs for both.
 
 ### 3. `test/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
 
