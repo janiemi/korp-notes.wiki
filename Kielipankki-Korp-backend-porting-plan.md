@@ -4,6 +4,8 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-10-27, from the code of `
 
 **This page covers the Korp backend only.** It complements [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state), which holds the inventory, the overall plan and the conventions; this page is the detailed plan for its step 4 (porting the features). Line numbers refer to `sb-dev` at `212ba62` (2026-10-15) and go stale as `sb-dev` moves. Mark branches as done (with the date) in the inventory of the current-state page.
 
+The work is tracked in Kielipankki's Jira (not visible to SB) under the epics [KP-12233](https://jira.eduuni.fi/browse/KP-12233) (repository cleanup), [KP-12234](https://jira.eduuni.fi/browse/KP-12234) (KP core features), [KP-12235](https://jira.eduuni.fi/browse/KP-12235) (plugin hook facility), [KP-12236](https://jira.eduuni.fi/browse/KP-12236) (plugins repo) and [KP-12237](https://jira.eduuni.fi/browse/KP-12237) (deployment); the sections below link to their issues.
+
 ## Context
 
 KP's backend branches (`future`, `dev-v8.2`, `master`) are Flask-based; SB's `dev` (local `sb-dev`, tip `212ba62`) moved to FastAPI in Feb 2026, so merging is no longer possible (decision in [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state)). KP features are therefore re-implemented on `sb-dev`, one feature branch per feature (group), each proposed to SB as a PR. The largest item is the plugin facility: SB already lets plugins add endpoints (module-level `APIRouter`s, `korp/app.py:477–508`) and one `AUTHORIZER_CLASS`, but has no hooks, so KP's behaviour-modifying plugins (charcoder, contenthider, logger) cannot be ported. Tests come before code changes where the code to be modified lacks them.
@@ -22,7 +24,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
   - `/info` gets a parameter of its own, because it turns on the slower, thorough CQP check rather than reporting. The name follows SB's style of naming the effect on the response (`include_combined`, `expand_prequeries`): `exclude_undefined_corpora=true` (renamed from `check_corpora` on 2026-11-05), accepted by SB in PR #72.
   - `/corpora/info` keeps `report_undefined_corpora`. It first checks only the registry files and selects the corpora in CQP only if getting the information then fails, so it needs no setting for the check method (`CHECK_AVAILABLE_CORPORA_STRICTLY` was dropped).
 - **Also to be ported:** configurable corpus sorting, and secondary contexts (used by 18 KP corpora, `3 line/1 sentence`).
-- **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, and `_template.yaml` templates for corpus subdirectories; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). Subdirectories themselves are in `sb-dev` since `58bc566` (see the current-state inventory). They are step 10 of the order below.
+- **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, and `_template.yaml` templates for corpus subdirectories; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). Subdirectories themselves are in `sb-dev` since `58bc566` (see the current-state inventory). They are step 10 of the order below ([KP-12249](https://jira.eduuni.fi/browse/KP-12249)).
 - **Skipped:**
   - the Korp 2.8 `korp.cgi` leftovers (names, `params_z`, DB corpus info, restricted sentences), except TMPDIR, which is ported (branch 10);
   - custom response MIME types (sb-dev already passes a returned `fastapi.Response` through `api_handler`);
@@ -81,11 +83,13 @@ Two principles:
 | 7 | `logger` port | Production needs logging; test deployments do not. |
 | 8 | Branch 7 `feature/sort-corpora` | Independent and moderate in size; no client relies on it yet. |
 | 9 | Branch 5 `feature/plugin-internal-calls`, then `kwicdownload` | Large (korpexport), and the frontend currently downloads on the client side. |
-| 10 | `/corpus_config` extensions (deferred) | Useful once KP's corpus-config adopts templates or attribute-list presets (subdirectories already work in `sb-dev`). Independent of the rest, so it can move earlier if the corpus-config work needs it. |
+| 10 | `/corpus_config` extensions (deferred, [KP-12249](https://jira.eduuni.fi/browse/KP-12249)) | Useful once KP's corpus-config adopts templates or attribute-list presets (subdirectories already work in `sb-dev`). Independent of the rest, so it can move earlier if the corpus-config work needs it. |
 | 11 | Branch 9 `feature/route-rewrites` (deferred) | Needed only for compatibility aliases (old KP endpoint names) or for replacing a core endpoint. The design is fixed now, so it can be pulled forward when needed. |
 | 12 | `examples` rewrite | Documentation last. |
 
 ### 0. SB stance (no branch)
+
+Jira: [KP-12252](https://jira.eduuni.fi/browse/KP-12252).
 
 Draft an issue for SB covering:
 - the need: KP plugins that filter requests and results and log requests and CQP;
@@ -108,6 +112,8 @@ Adjust the design if SB objects before branch 4 is written.
   - abort.
 
 ### 2. `feature/report-undefined-corpora` (high priority; source: `future` `60887e7`, `521a864`, `4d83a1c`)
+
+Jira: [KP-12243](https://jira.eduuni.fi/browse/KP-12243); follow-ups [KP-12244](https://jira.eduuni.fi/browse/KP-12244) (`fix/protection-info-undefined-corpora`) and [KP-12245](https://jira.eduuni.fi/browse/KP-12245) (lost errors in `run_cqp`).
 
 Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstream/dev` `382219f` on 2026-11-12 (commits `10fb39e`, `bfb8bff`, `37afe55`, `4af9de7`). **Merged** by SB on 2026-11-13 as PR #72 (rebase merge: `7c1a93b`, `ca8ba2e`, `7d5f994`, `aa0a1a3`), without changes. This is the final design; it departs from the original plan where noted.
 
@@ -138,6 +144,8 @@ Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstre
 
 ### 3. `test/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
 
+Jira: [KP-12253](https://jira.eduuni.fi/browse/KP-12253).
+
 **Plugin loading** in `korp/app.py` (L477–512 at `bf35188`), with fake modules via `monkeypatch.setitem(sys.modules, …)`:
 - routers are included after the core routes;
 - a module's `setup(app)` is called once, with the app, after its routers are included;
@@ -161,6 +169,8 @@ Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstre
 **`/info` response contract**, to pin it before branch 8.
 
 ### 4. `feature/plugin-hooks`: the hook facility (main PR)
+
+Jira: [KP-12254](https://jira.eduuni.fi/browse/KP-12254).
 
 **New `korp/hooks.py`** (~250 lines with docstrings). It contains `class Hooks`, whose methods are no-ops by default and must all be synchronous and thread-safe:
 - `applies_to(hctx) -> bool`, evaluated once per request;
@@ -229,6 +239,8 @@ Supporting parts of `korp/hooks.py`:
 
 ### 5. `feature/plugin-internal-calls`: let plugin endpoints reuse core results
 
+Jira: [KP-12255](https://jira.eduuni.fi/browse/KP-12255).
+
 - Add a public entry point for the concordance: rename `concordance._concordance` or add a public alias. Do the same for other `_x` functions only when a plugin needs them. `info.get_corpus_info` is already usable as it is.
 - Factor `handler.collect_result(fragments) -> dict` out of `api_handler`'s non-streaming branch, and let `api_handler` reuse it (net-neutral in size).
 - Add `hooks.call_internal(ctx, route, func, request, abort_signal)`. It creates a child `HookContext` for the target route, without `on_request` or `on_response`.
@@ -238,6 +250,8 @@ Supporting parts of `korp/hooks.py`:
 - Needed by kwicdownload only. It can be merged into branch 4 if SB prefers one PR.
 
 ### 6. `feature/secondary-contexts` (source: `master` `c0819f4`, `8806c20`, `27524bc`)
+
+Jira: [KP-12246](https://jira.eduuni.fi/browse/KP-12246).
 
 **Tests first:** functional tests (`tests/functional/test_concordance*.py`) for the current `context`, `left_context`, `right_context` and `default_context` behaviour, including a struct unit such as `1 sentence`. Cover `/concordance`, `/concordance/sample` and `/dependency-relations/sentences`.
 
@@ -253,6 +267,8 @@ Supporting parts of `korp/hooks.py`:
 
 ### 7. `feature/sort-corpora` (source: `dev-v8.2` `28c8cd0`)
 
+Jira: [KP-12247](https://jira.eduuni.fi/browse/KP-12247).
+
 - **Tests first:** pin the current sorted and deduplicated `corpora` and the output order for concordance, frequencies and corpus info.
 - **Setting and parameter:**
   - add `Settings.SORT_CORPORA_DEFAULT: bool = True`;
@@ -262,6 +278,8 @@ Supporting parts of `korp/hooks.py`:
 
 ### 8. `feature/info-plugins`: list loaded plugins in `/info` (after 4; small)
 
+Jira: [KP-12256](https://jira.eduuni.fi/browse/KP-12256).
+
 - `Settings.INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`. With `info`, each item is `{name, version, description}` from the `Plugin` object.
 - `InfoResponse` (`korp/api/routers/info.py:38`, `extra="forbid"`) gets `plugins: list[str] | list[PluginInfo] | None`, documented in OpenAPI.
 - The list comes from `app.state.plugins`.
@@ -269,6 +287,8 @@ Supporting parts of `korp/hooks.py`:
 - SB may want the default to be `none`; accept that in review if they do, and set `names` in KP's configuration.
 
 ### 9. `feature/route-rewrites`: renaming and overriding routes (deferred)
+
+Jira: [KP-12257](https://jira.eduuni.fi/browse/KP-12257).
 
 **Setting:** `ROUTE_REWRITES: dict[str, str] = {}`, for example `{"/lemgram_complete": "/lemgram-complete", "/concordance": "/kp/concordance"}`.
 
@@ -315,21 +335,25 @@ These are why the table is deployer-controlled configuration and not something a
 
 ### 10. `feature/cqp-tmpdir`: temporary directory for CQP's `sort` (small; source: `korp.cgi` `61ed6f8`)
 
+Jira: [KP-12248](https://jira.eduuni.fi/browse/KP-12248).
+
 - `CWB.run_cqp` already passes a copy of `os.environ` to CQP (`korp/cwb.py`, `env = os.environ.copy()`), so `TMPDIR` in the service's environment works today. However, KP's settings live in `.env`, which pydantic-settings reads without exporting it to `os.environ`.
 - Add `Settings.CQP_TMPDIR: Path | None = None`, passed to the `CWB` constructor in the lifespan. When set, `run_cqp` sets `env["TMPDIR"]`.
 - Tests: a fake `Popen` that captures the environment, with and without the setting. README and `.env.template`.
 
 ### Not in this plan
 
-The JWT differences listed on the analysis wiki page (required `exp`, `Protected: yes`, relative `pubkey_file`). They belong in KP's configuration or a small separate PR, if wanted.
+The JWT differences listed on the analysis wiki page (required `exp`, `Protected: yes`, relative `pubkey_file`). They belong in KP's configuration or a small separate PR, if wanted ([KP-12250](https://jira.eduuni.fi/browse/KP-12250)).
 
 ## Plugins repo (`backend-plugins`)
 
 ### Branch line
 
-Do step P2 of the current-state page on `future` first. After that, `future` stays the frozen Flask line and `dev` becomes the FastAPI line (recorded in the branch policy on the current-state page).
+Do step P2 ([KP-12258](https://jira.eduuni.fi/browse/KP-12258)) of the current-state page on `future` first. After that, `future` stays the frozen Flask line and `dev` becomes the FastAPI line (recorded in the branch policy on the current-state page).
 
 ### Task: packaging the plugins (`feature/packaging`, the first plugins-repo branch off `dev`)
+
+Jira: [KP-12261](https://jira.eduuni.fi/browse/KP-12261).
 
 A branch of its own, before the test setup and the ports. In detail:
 
@@ -348,7 +372,7 @@ A branch of its own, before the test setup and the ports. In detail:
   - installation for development: `uv pip install -e "/path/to/backend-plugins[extras]"` into the backend worktree's `.venv`, and the `uv sync --inexact` gotcha (below);
   - installation for deployment: `pip install "kielipankki-korp-plugins[extras] @ git+https://github.com/CSCfi/Kielipankki-korp-backend-plugins@<ref>"`;
   - how to enable plugins with `PLUGINS` and `PLUGINS_CONFIG`.
-- **Ansible** (separate task, together with the deployment switch): install the distribution into the backend venv instead of cloning the repo onto `sys.path`.
+- **Ansible** (separate task [KP-12272](https://jira.eduuni.fi/browse/KP-12272), together with the deployment switch): install the distribution into the backend venv instead of cloning the repo onto `sys.path`.
 - **Verification:**
   - In a fresh venv with the backend installed, `pip install .[all]`, then `python -c "import korpplugins.charcoder"` (after its port), and `create_app` with a plugin.
   - Build a wheel and list its contents.
@@ -391,6 +415,8 @@ The app finds plugins by Python import, so a plugin only has to be importable in
 
 ### Testing plugins (`test/fastapi-plugin-tests`, after `feature/packaging`)
 
+Jira: [KP-12262](https://jira.eduuni.fi/browse/KP-12262).
+
 **Unit tests**, with no CWB or DB:
 - Call the `Hooks` methods directly with a fake `HookContext` and sample models and fragments, e.g. charcoder's encoding round trip and contenthider's masking of sb-dev KWIC rows.
 - Call endpoint functions with a fake `Ctx`, as SB's `tests/unit/test_example_auth_plugin.py` does.
@@ -412,34 +438,34 @@ The app finds plugins by Python import, so a plugin only has to be importable in
 
 Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an updated README. Config is read via `plugin.config(key, default)`, with keys under `PLUGINS_CONFIG["korpplugins.<name>"]`. In order:
 
-1. **`lemgramcompleter`:** a `Plugin` with a route only.
+1. **`lemgramcompleter`** ([KP-12263](https://jira.eduuni.fi/browse/KP-12263)): a `Plugin` with a route only.
    - Async SQL with bind parameters, which fixes the SQL injection via `wf`.
    - Caching with `caching.cache_prefix` and `ctx.cache`.
    - The endpoint name follows SB's style (e.g. `/lemgram-complete`).
    - frontend-vue uses Karp, so the endpoint is only useful once the frontend gets an adapter.
-2. **`charcoder`:**
+2. **`charcoder`** ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)):
    - `filter_request` applies to all fields whose name contains `cqp`.
    - `filter_result` decodes a copy recursively, keys included; cached fragments are never mutated.
-3. **`contenthider`:**
+3. **`contenthider`** ([KP-12265](https://jira.eduuni.fi/browse/KP-12265)):
    - `applies_to` the concordance routes and the dependency-relation sentence routes.
    - `filter_request` adds the hidden structures to `struct_attributes`.
    - `filter_result` is rewritten for sb-dev's KWIC shape (the `matches` list, `aligned`, token `structs`). It also masks the values in `structs.open`, which the old plugin leaked.
-4. **`logger`:**
+4. **`logger`** ([KP-12266](https://jira.eduuni.fi/browse/KP-12266)):
    - Hook methods: `on_request`, `on_response`, `on_error`, `filter_result` (for hits) and the CQP hooks. CQP time comes from `elapsed` and is summed under a lock, because CQP runs per corpus in parallel.
    - SQL is logged via `before/after_cursor_execute` listeners registered in the plugin's `lifespan`.
    - The `loginfo` parameter becomes a header (e.g. `X-Korp-Loginfo`), because SB rejects unknown parameters.
    - File and syslog handlers are set up in the `lifespan`.
    - A `logging.Filter` adds request data from `hooks.current()`, so other plugins (and SB's own messages) can log through it.
-5. **`kwicdownload`:**
+5. **`kwicdownload`** ([KP-12267](https://jira.eduuni.fi/browse/KP-12267)):
    - An `@api_handler(cache_headers=False)` route returning `Response(content, media_type=…, headers={"Content-Disposition": …})`.
    - Results come via `call_internal`.
    - `korpexport` is adapted to sb-dev's parameter names and KWIC shape, which is the largest part.
    - XLSX output uses `openpyxl`, and logging uses standard logging.
-6. **`examples`:** rewritten for the new API (endpoint, hooks, lifespan, custom response, internal call).
+6. **`examples`** ([KP-12268](https://jira.eduuni.fi/browse/KP-12268)): rewritten for the new API (endpoint, hooks, lifespan, custom response, internal call).
 
 ## Interim deployment and documentation
 
-- `kp/deploy` (the name may change if colleagues prefer another) is a throwaway branch of `sb-dev` merged with the open feature branches, which KP deploys until SB has merged the PRs (current-state plan step 5). Switching Ansible from `future` is a separate task.
+- `kp/deploy` ([KP-12269](https://jira.eduuni.fi/browse/KP-12269); the name may change if colleagues prefer another) is a throwaway branch of `sb-dev` merged with the open feature branches, which KP deploys until SB has merged the PRs (current-state plan step 5). Switching Ansible from `future` is a separate task ([KP-12273](https://jira.eduuni.fi/browse/KP-12273)).
   - It is rebuilt from scratch only when needed, which means a force-push, an exception to the no-rebase rule that the wiki already allows for this branch. Otherwise new commits on `sb-dev` and on the feature branches are merged into it.
 - After each branch, update the inventory status in `notes-wiki/Kielipankki-Korp-backend-current-state.md`.
 - The decisions above were recorded on the current-state page on 2026-10-27 (inventory classifications, plugins repo `future` frozen after P2, branch prefixes (`feature/`, later also `fix/` and `test/`), optional ticket numbers, `kp/deploy`), and the branch-prefix rule in the top-level `CLAUDE.md` of the workspace was updated.
