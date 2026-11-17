@@ -47,8 +47,11 @@ lists, the items in the `.info` file of a corpus.
    corpora (including each part of a parallel corpus `a|b`) before producing output. Plugins that replace, wrap or add
    routes, or modify request arguments (for example the corpus list) after validation, must keep this property.
 2. Fail closed: if protection or entitlement information cannot be read, protected corpora are treated as
-   inaccessible, not as unprotected. (KP `9fad1e7` did this for the old protected-corpora database; _TBD: check how
-   the `sb-dev` authorizer helpers and CSC's plugin behave on errors_.)
+   inaccessible, not as unprotected. (KP `9fad1e7` did this for the old protected-corpora database.) On `sb-dev`,
+   `Authorizer._get_protection_info` lets errors from `_fetch_protection_info` (such as `CQPError`) propagate, so a
+   failed fetch fails closed; however, corpora missing from the fetch result are treated as unprotected
+   (`korp/auth.py`), and so are corpora without an `info` block in `plugins/protection_cwb.py`. _TBD: how CSC's
+   plugin behaves on errors._
 3. Caches never serve a response computed for an authorized user to someone else: server-side cache keys and HTTP
    cache headers (`Cache-Control`, `Vary`, `cache_vary_headers()`) must account for authorization.
 4. Request input never reaches SQL except through bound parameters, never reaches a subprocess command line or a shell,
