@@ -50,7 +50,10 @@ lists, the items in the `.info` file of a corpus.
    inaccessible, not as unprotected. (KP `9fad1e7` did this for the old protected-corpora database.) On `sb-dev`,
    `Authorizer._get_protection_info` lets errors from `_fetch_protection_info` (such as `CQPError`) propagate, so a
    failed fetch fails closed; however, corpora missing from the fetch result are treated as unprotected
-   (`korp/auth.py`), and so are corpora without an `info` block in `plugins/protection_cwb.py`. _TBD: how CSC's
+   (`korp/auth.py`), and so are corpora without an `info` block in `plugins/protection_cwb.py`. That module also
+   reads an unreadable `.info` file as unprotected, because CQP reports it like a missing one. Since
+   `fix/protection-info-undefined-corpora`, the bundled plugins list corpora that CQP cannot select as protected in
+   `/info`'s `protected_corpora`; `check_authorization` still fails closed for them (`CQPError`). _TBD: how CSC's
    plugin behaves on errors._
 3. Caches never serve a response computed for an authorized user to someone else: server-side cache keys and HTTP
    cache headers (`Cache-Control`, `Vary`, `cache_vary_headers()`) must account for authorization.
