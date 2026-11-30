@@ -113,7 +113,7 @@ Adjust the design if SB objects before branch 4 is written.
 
 ### 2. `feature/report-undefined-corpora` (high priority; source: `future` `60887e7`, `521a864`, `4d83a1c`)
 
-Jira: [KP-12243](https://jira.eduuni.fi/browse/KP-12243); follow-ups [KP-12244](https://jira.eduuni.fi/browse/KP-12244) (`fix/protection-info-undefined-corpora`) and [KP-12245](https://jira.eduuni.fi/browse/KP-12245) (lost errors in `run_cqp`; `fix/cqp-undefined-corpus-errors`, PR #73).
+Jira: [KP-12243](https://jira.eduuni.fi/browse/KP-12243); follow-ups [KP-12244](https://jira.eduuni.fi/browse/KP-12244) (`fix/protection-info-undefined-corpora`), [KP-12245](https://jira.eduuni.fi/browse/KP-12245) (lost errors in `run_cqp`; `fix/cqp-undefined-corpus-errors`, PR #73) and [KP-12366](https://jira.eduuni.fi/browse/KP-12366) (other errors that `run_cqp` still drops after an ignored first error).
 
 Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstream/dev` `382219f` on 2026-11-12 (commits `10fb39e`, `bfb8bff`, `37afe55`, `4af9de7`). **Merged** by SB on 2026-11-13 as PR #72 (rebase merge: `7c1a93b`, `ca8ba2e`, `7d5f994`, `aa0a1a3`), without changes. This is the final design; it departs from the original plan where noted.
 
