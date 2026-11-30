@@ -341,6 +341,13 @@ Jira: [KP-12248](https://jira.eduuni.fi/browse/KP-12248).
 - Add `Settings.CQP_TMPDIR: Path | None = None`, passed to the `CWB` constructor in the lifespan. When set, `run_cqp` sets `env["TMPDIR"]`.
 - Tests: a fake `Popen` that captures the environment, with and without the setting. README and `.env.template`.
 
+### Unplanned branches
+
+Branches on SB's CQP error handling that came up while working on the plan, outside its numbered branches. Both are done; details are in the inventory of the current-state page.
+
+- `test/cwb-error-decoding`: tests for SB's `run_cqp` error fixes (`973223b`); PR #70, merged by SB on 2026-11-04 as `2959505`. Jira: [KP-12277](https://jira.eduuni.fi/browse/KP-12277).
+- `fix/cqp-registry-errors`: ignore CQP registry errors in `CWB.run_cqp`, so that one broken registry file no longer makes every CQP request fail; PR #71, merged by SB on 2026-11-04 as `2b27a4d`. Jira: [KP-12278](https://jira.eduuni.fi/browse/KP-12278).
+
 ### Not in this plan
 
 The JWT differences listed on the analysis wiki page (required `exp`, `Protected: yes`, relative `pubkey_file`). They belong in KP's configuration or a small separate PR, if wanted ([KP-12250](https://jira.eduuni.fi/browse/KP-12250)).
