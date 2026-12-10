@@ -8,16 +8,22 @@ The work is tracked in Kielipankki's Jira (not visible to SB) under the epics [K
 
 ## Context
 
-KP's backend branches (`future`, `dev-v8.2`, `master`) are Flask-based; SB's `dev` (local `sb-dev`, tip `212ba62`) moved to FastAPI in Feb 2026, so merging is no longer possible (decision in [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state)). KP features are therefore re-implemented on `sb-dev`, one feature branch per feature (group), each proposed to SB as a PR. The largest item is the plugin facility: SB already lets plugins add endpoints (module-level `APIRouter`s, `korp/app.py:477–508`) and one `AUTHORIZER_CLASS`, but has no hooks, so KP's behaviour-modifying plugins (charcoder, contenthider, logger) cannot be ported. Tests come before code changes where the code to be modified lacks them.
+KP's backend branches (`future`, `dev-v8.2`, `master`) are Flask-based; SB's `dev` (local `sb-dev`, tip `212ba62`) moved to FastAPI in Feb 2026, so merging is no longer possible (decision in [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state)). KP features are therefore re-implemented on `sb-dev`, one feature branch per feature (group), each proposed to SB as a PR. The largest item is the plugin facility: SB already lets plugins add endpoints (module-level `APIRouter`s), one `AUTHORIZER_CLASS`, query translators (`QUERY_TRANSLATOR_FACTORY`, since `c15a70a`) and app setup code (`setup(app)`, since `c5ee7e2`) (`korp/app.py:501–548` at `4ffc617`), but has no hooks, so KP's behaviour-modifying plugins (charcoder, contenthider, logger) cannot be ported. Tests come before code changes where the code to be modified lacks them.
 
 Decisions (Jyrki Niemi, 2026-10-26–27):
 - **Plugin hooks:** an object-oriented `Hooks` class (option A), modelled on `Authorizer`. Rejected: plugin-provided ASGI middleware only (fragile, double JSON parsing, hard with NDJSON streaming, contenthider easy to bypass) and a named-hook registry close to `korp.pluginlib` (untyped, global state, unlikely to be accepted by SB).
-- **Plugin discovery:** one `Plugin` object per plugin module carries everything: routes (it is an `APIRouter`, as now), `hooks=`, `lifespan=`, `version=`, `description=`. The loader keeps SB's import-and-scan and reads these attributes from the `Plugin` instances it already finds. `AUTHORIZER_CLASS` stays as it is (SB's own plugins use it). None of `korp.pluginlib`'s loader features are ported (package search path, short names, route renaming, route override, load verbosity); `PLUGINS` lists full module names.
-  - Note (2026-11-10): SB's `c5ee7e2` added a module-level plugin hook: the loader calls a module's `setup(app)`, if it has one, after including its routers and before checking `AUTHORIZER_CLASS` (used by SB's `plugins/matomo.py` to add middleware). SB thus uses module-level names for both, so SB may prefer module-level names (e.g. a `HOOKS_CLASS`) to `Plugin` attributes; weigh this before the hooks PR. A plugin lifespan could also be registered in `setup()`.
+- **Plugin discovery** (revised 2026-12-10): module-level names, as in SB's loader, which already reads `AUTHORIZER_CLASS`, `QUERY_TRANSLATOR_FACTORY` (`c15a70a`, merged 2026-11-18) and `setup(app)` (`c5ee7e2`, 2026-11-04) from each plugin module.
+  - Hooks: `HOOKS_FACTORY`, called like `QUERY_TRANSLATOR_FACTORY` with a copy of the plugin's `PLUGINS_CONFIG` entry and returning a `Hooks` instance; usually the `Hooks` subclass itself.
+  - `/info` listing: a module-level `PLUGIN_INFO` dict with `version` and `description` (KP's `korp.pluginlib` plugins already have one).
+  - Routes: module-level `APIRouter`s or `Plugin` objects, as now; `korp/plugin.py` does not change.
+  - Startup and shutdown: a router `lifespan=` (see Plugin lifecycle), or `setup(app)`.
+  - `AUTHORIZER_CLASS` stays as it is (SB's own plugins use it).
+  - None of `korp.pluginlib`'s loader features are ported (package search path, short names, route renaming, route override, load verbosity); `PLUGINS` lists full module names.
+  - Superseded: the original decision (2026-10-26–27) had one `Plugin` object per module carrying `hooks=`, `lifespan=`, `version=` and `description=`. SB's newer extension points all use module-level names, so SB issue #66 is amended to match (draft of 2026-12-10).
 - **Route renaming and overriding** (deferred, branch 9): a deployer-controlled path-rewrite table (`ROUTE_REWRITES`) applied by a small ASGI middleware before routing. It uses only the public ASGI interface, not FastAPI's routing internals, which changed in 0.142 (`include_router` now keeps a reference to the original router through `_IncludedRouter` instead of copying routes).
 - **Plugin location:** plugins are installed distributions, possibly from several repos, in the backend's venv. `korpplugins` stays an implicit namespace package (it has no `__init__.py`), so several distributions can each provide `korpplugins.<name>`. No SB change is needed.
 - **SQL observation:** SQLAlchemy engine events in the plugin, no core hook.
-- **Plugin lifecycle:** the router `lifespan=` that FastAPI 0.142.2 already merges into the app lifespan (`fastapi/routing.py:240,3397`); no lifecycle code in SB.
+- **Plugin lifecycle:** the router `lifespan=` that FastAPI already merges into the app lifespan (`fastapi/routing.py:250,3625` in 0.165.0, the version SB pins since `8eff147`); no lifecycle code in SB. A hooks-only plugin can export an `APIRouter` without routes just for its lifespan.
 - **Plugin-to-plugin events** (the logger's `log`): standard `logging` plus a filter that reads the hook context.
 - **`/info` lists the loaded plugins:** setting `INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`.
 - **Undefined corpora**, high priority (the frontend is adapted later):
@@ -99,6 +105,8 @@ Draft an issue for SB covering:
 
 Adjust the design if SB objects before branch 4 is written.
 
+Posted as [spraakbanken/korp-backend#66](https://github.com/spraakbanken/korp-backend/issues/66) on 2026-10-28. Amended on 2026-12-10, before any SB comment, for SB's later plugin changes: `HOOKS_FACTORY` and `PLUGIN_INFO` instead of `Plugin` arguments, the CQP hooks in `_run_cqp_process`, why `setup(app)` middleware is not enough, and the interaction with query translation (new questions 4 and 5).
+
 ### 1. `test/cwb-tests`: regression tests for `CWB.run_cqp` (small PR)
 
 - Port the 4 non-`errors` tests of `future:tests/unit/test_cwb.py` (`eb2952d`) to sb-dev's `CWB(...)` class (`korp/cwb.py`). Build it from `tests/configutils.get_test_settings()` and the `corpora` fixture, and fix the misplaced `scope="session"`.
@@ -146,9 +154,10 @@ Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstre
 
 Jira: [KP-12253](https://jira.eduuni.fi/browse/KP-12253).
 
-**Plugin loading** in `korp/app.py` (L477–512 at `bf35188`), with fake modules via `monkeypatch.setitem(sys.modules, …)`:
+**Plugin loading** in `korp/app.py` (L501–548 at `4ffc617`), with fake modules via `monkeypatch.setitem(sys.modules, …)`. SB has no tests for the loader, `setup()` or translator registration (checked 2026-12-10).
 - routers are included after the core routes;
 - a module's `setup(app)` is called once, with the app, after its routers are included;
+- `QUERY_TRANSLATOR_FACTORY` is called with a copy of the plugin's `PLUGINS_CONFIG` entry; `register_provider` rejects invalid providers (`TypeError`) and invalid or duplicate languages (`ValueError`); `/query/translate` exists only when a translator is registered;
 - `AUTHORIZER_CLASS` is validated (`TypeError`), and two authorizers give a `RuntimeError`;
 - an `ImportError` propagates;
 - `Plugin.config()` reads `PLUGINS_CONFIG[import_name]`.
@@ -158,6 +167,7 @@ Jira: [KP-12253](https://jira.eduuni.fi/browse/KP-12253).
 - the merged JSON;
 - the NDJSON event order: `progress`, `result`, then `complete` with `ok` and `elapsed`;
 - errors before and during streaming;
+- a client disconnect while streaming (the `watch_disconnect` task of `4ffc617`) aborts the producer and ends the stream. The task runs only with ASGI `spec_version` 2.4+, and Starlette's `TestClient` sends no `asgi` scope key, so the test calls the app directly with its own scope and `receive`;
 - a passed-through `Response` keeps its media type and headers;
 - GET query model vs POST body;
 - a non-JSON POST gives 422.
@@ -195,38 +205,41 @@ Supporting parts of `korp/hooks.py`:
 - Filters may raise `APIValidationError` to give a 422.
 - Filtered fragments still go through `_validate_result_fragment`.
 
-**`korp/plugin.py`:**
-- `Plugin.__init__(self, name, import_name, *, hooks: type[Hooks] | None = None, version: str | None = None, description: str | None = None, **kwargs)`. `lifespan=` and other `APIRouter` arguments go on to `APIRouter`.
-- A hooks-only plugin is a `Plugin` without routes.
-- Document `lifespan=` and `config()`.
+**`korp/plugin.py`:** no change (decision of 2026-12-10, see Plugin discovery).
 
-**`korp/app.py`** (+~20 lines):
-- In the plugin loop, collect the `Plugin` instances of each module, in `PLUGINS` order, into `app.state.plugins`. A module with routers but no `Plugin` (e.g. a plain `APIRouter`) still works as before.
-- Validate `hooks` with `issubclass(…, Hooks)`.
-- Instantiate the hook classes in the lifespan next to the authorizer (L318–322), as `app.state.hooks`.
+**`korp/app.py`** (+~15 lines), in the plugin loop (L501–548 at `4ffc617`), next to `QUERY_TRANSLATOR_FACTORY`:
+- Call a module's `HOOKS_FACTORY` with a deep copy of its `PLUGINS_CONFIG` entry, as `query_translation.register_provider` does, and reject a non-callable factory or a result that is not a `Hooks` instance (`TypeError`).
+- Collect the instances, in `PLUGINS` order, as the tuple `app.state.hooks`, at app creation (like the translators, not in the lifespan like the authorizer), so apps do not share hooks.
+- Collect the module names and their `PLUGIN_INFO` (if any) for branch 8, e.g. as `app.state.plugin_info`.
 
-**`korp/handler.py`** (+~40 lines). Every call is a no-op when `app.state.hooks` is empty or missing.
+**`korp/handler.py`** (+~40 lines). Every call is a no-op when `app.state.hooks` is empty or missing. Line numbers at `4ffc617` (unchanged from `212ba62` up to L846).
 
 | Where | Call | What it does |
 |---|---|---|
 | After the rate-limit check (~L698) | `begin()` | Sets the contextvar, calls `on_request`, and runs `filter_request` on the `RequestModel` kwarg via `model_copy(update=…)`. For GET requests, filters must not change the common controls. |
 | L778 | `fragments = hooks.wrap_fragments(hctx, result)` | Filters each fragment. |
-| The three error sites (L740, L819, L927) | `on_error` | |
-| The four exits (L758, L776, L846, and the `finally` of `body_iter_stream`) | `finish()` | Counts the streamed bytes. |
+| The three error sites (L740, L819, L941) | `on_error` | |
+| The four exits (L758, L776, L846, and the `finally` of `body_iter_stream`, L966) | `finish()` | Counts the streamed bytes. The `finally` also covers the client-disconnect exit (`item is disconnected`, L934, since `4ffc617`), for which `on_response` gets `ok=False`. |
 | Start of `body_iter_stream` | `activate(hctx)` | Sets the contextvar in the streaming task. |
 
-**`korp/cwb.py` `run_cqp`** (+~8 lines):
-- `filter_cqp_input` runs before `Popen`.
-- `filter_cqp_output` runs after `communicate`, with the elapsed time.
+**`korp/cwb.py` `_run_cqp_process`** (+~8 lines). Since `ca8ba2e` (PR #72), `Popen` and `communicate` are in `CWB._run_cqp_process`, which both `run_cqp` and `find_undefined_corpora` call, so the hooks also see the CQP checks of `/info?exclude_undefined_corpora=true` and `/corpora/info`.
+- `filter_cqp_input` runs on `command_bytes` (with the `set PrettyPrint off;` prefix) before `Popen`.
+- `filter_cqp_output` runs on the raw bytes after `communicate`, before decoding, with the elapsed time. It is not called when the process was aborted.
 - Without a hook context, no hooks run.
 - `run_cwb_scan` stays unhooked.
 
+**Query translation** (open choice, question 5 of SB issue #66). Since `c15a70a`, `query` with `query_language` is translated into CQP inside the routes (`query_translation.resolve_search_request`, in `/concordance`, `/concordance/sample`, `/frequencies` and `/frequencies/time`), after `begin()` has run `filter_request`. A request filter thus sees the untranslated query and `cqp_query=None`.
+- Options: (a) accept that request filters do not see translated CQP; (b) a hook on the final CQP of each query stage, in `resolve_search_request` or `cqp.make_cqp`.
+- `filter_cqp_input` is no substitute for charcoder, because the command has other quoted strings (`set PrintStructures '...'`).
+- Recommendation: (a) for now, since KP uses no translators; add (b) if SB asks for it or KP adopts a translator.
+- Also asked in the issue (question 4): async request-level hooks, like `QueryTranslator.translate`. The plan keeps them synchronous unless SB prefers otherwise.
+
 **Sample and docs:**
-- `plugins/example_hooks.py` as a sample, with a unit test like `tests/unit/test_example_auth_plugin.py`.
-- The README plugin section and CHANGELOG.
+- `plugins/example_hooks.py` as a sample (`HOOKS_FACTORY` and `PLUGIN_INFO`), with a unit test like `tests/unit/test_example_auth_plugin.py`.
+- The README plugin section (`HOOKS_FACTORY`, `PLUGIN_INFO`, and a router `lifespan=` for startup and shutdown code) and CHANGELOG.
 
 **Tests (`tests/unit/test_hooks.py`):**
-- Discovery and order; apps do not share hooks.
+- Discovery and order; the factory gets the plugin's config; an invalid factory or result gives a `TypeError`; apps do not share hooks.
 - Responses are identical without hook plugins.
 - `on_request` and `on_response` run exactly once on every path of the branch-3 matrix.
 - When `applies_to` is false, nothing runs, CQP hooks included.
@@ -235,7 +248,7 @@ Supporting parts of `korp/hooks.py`:
 - An `elapsed` key is still rejected.
 - The exception policy (via caplog).
 - `current()` is set inside the route, in worker threads and in the stream producer, and is `None` outside requests.
-- CQP filters with a fake `Popen`, including parallel per-corpus threads.
+- CQP filters with a fake `Popen`, including parallel per-corpus threads and `find_undefined_corpora`.
 
 ### 5. `feature/plugin-internal-calls`: let plugin endpoints reuse core results
 
@@ -289,9 +302,9 @@ Implemented 2026-12-10 on `sb-dev` `4ffc617` (worktree `backend-wt/sort-corpora`
 
 Jira: [KP-12256](https://jira.eduuni.fi/browse/KP-12256).
 
-- `Settings.INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`. With `info`, each item is `{name, version, description}` from the `Plugin` object.
+- `Settings.INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`. With `names`, the items are the module names in `PLUGINS`. With `info`, each item is `{name, version, description}`: the module name, and `version` and `description` from the module's `PLUGIN_INFO` dict (`None` if missing). KP's old `korp.pluginlib` plugins have `PLUGIN_INFO` with `name`, `version` and `date`; the ports keep `version` and add `description`.
 - `InfoResponse` (`korp/api/routers/info.py:38`, `extra="forbid"`) gets `plugins: list[str] | list[PluginInfo] | None`, documented in OpenAPI.
-- The list comes from `app.state.plugins`.
+- The list comes from what branch 4 collects in the plugin loop (e.g. `app.state.plugin_info`). If branch 8 is merged before branch 4, it adds that collection itself.
 - Tests for the three values, and a response-contract test.
 - SB may want the default to be `none`; accept that in review if they do, and set `names` in KP's configuration.
 
@@ -383,7 +396,7 @@ A branch of its own, before the test setup and the ports. In detail:
 - **The backend is not a runtime dependency.** `korp-backend` is not on PyPI, so declaring it would make `pip install` fail. The plugins are installed into the backend's venv anyway. For the plugins repo's own development and tests, a `dev` dependency group gets the backend through `[tool.uv.sources]`, as a path to a backend worktree or a git URL with a ref, plus pytest, ruff and pyright.
 - **Tool configuration:** the ruff and pyright configuration copied from SB's `pyproject.toml` (see Conventions).
 - **Missing dependencies:** a plugin whose extra is missing raises, at import, an `ImportError` whose message names the extra, e.g. `pip install "kielipankki-korp-plugins[kwicdownload]"`. SB's loader re-raises import errors, so the backend refuses to start with a misconfigured `PLUGINS`.
-- **Versions:** each plugin's version is given in its `Plugin(version=…)` object (shown by `/info`), and the distribution has a version of its own.
+- **Versions:** each plugin's version is given in its module-level `PLUGIN_INFO` (shown by `/info`), and the distribution has a version of its own.
 - **README:**
   - installation for development: `uv pip install -e "/path/to/backend-plugins[extras]"` into the backend worktree's `.venv`, and the `uv sync --inexact` gotcha (below);
   - installation for deployment: `pip install "kielipankki-korp-plugins[extras] @ git+https://github.com/CSCfi/Kielipankki-korp-backend-plugins@<ref>"`;
@@ -452,7 +465,7 @@ Jira: [KP-12262](https://jira.eduuni.fi/browse/KP-12262).
 
 ### Plugin ports
 
-Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an updated README. Config is read via `plugin.config(key, default)`, with keys under `PLUGINS_CONFIG["korpplugins.<name>"]`. In order:
+Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an updated README. Config is under `PLUGINS_CONFIG["korpplugins.<name>"]`: route code reads it via `plugin.config(key, default)`, and hooks get it as the argument of `HOOKS_FACTORY`. Each plugin module has `HOOKS_FACTORY` (if it has hooks) and `PLUGIN_INFO`. In order:
 
 1. **`lemgramcompleter`** ([KP-12263](https://jira.eduuni.fi/browse/KP-12263)): a `Plugin` with a route only.
    - Async SQL with bind parameters, which fixes the SQL injection via `wf`.
@@ -460,7 +473,7 @@ Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an 
    - The endpoint name follows SB's style (e.g. `/lemgram-complete`).
    - frontend-vue uses Karp, so the endpoint is only useful once the frontend gets an adapter.
 2. **`charcoder`** ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)):
-   - `filter_request` applies to all fields whose name contains `cqp`.
+   - `filter_request` applies to all fields whose name contains `cqp`. Translated queries (`query` with `query_language`) are not encoded unless branch 4 gets a hook on the final CQP (see Query translation in branch 4).
    - `filter_result` decodes a copy recursively, keys included; cached fragments are never mutated.
 3. **`contenthider`** ([KP-12265](https://jira.eduuni.fi/browse/KP-12265)):
    - `applies_to` the concordance routes and the dependency-relation sentence routes.
