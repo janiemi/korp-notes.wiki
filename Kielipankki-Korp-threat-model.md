@@ -54,7 +54,9 @@ lists, the items in the `.info` file of a corpus.
    reads an unreadable `.info` file as unprotected, because CQP reports it like a missing one. Since
    `fix/protection-info-undefined-corpora`, the bundled plugins list corpora that CQP cannot select as protected in
    `/info`'s `protected_corpora`; `check_authorization` still fails closed for them (`CQPError`). _TBD: how CSC's
-   plugin behaves on errors._
+   plugin behaves on errors. Since `feature/sort-corpora`, `check_authorization` may receive the corpora of
+   `/concordance` in request order (with `sort_corpora=false`); check that CSC's plugin does not assume sorted
+   input._
 3. Caches never serve a response computed for an authorized user to someone else: server-side cache keys and HTTP
    cache headers (`Cache-Control`, `Vary`, `cache_vary_headers()`) must account for authorization.
 4. Request input never reaches SQL except through bound parameters, never reaches a subprocess command line or a shell,

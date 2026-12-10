@@ -269,12 +269,21 @@ Jira: [KP-12246](https://jira.eduuni.fi/browse/KP-12246).
 
 Jira: [KP-12247](https://jira.eduuni.fi/browse/KP-12247).
 
-- **Tests first:** pin the current sorted and deduplicated `corpora` and the output order for concordance, frequencies and corpus info.
-- **Setting and parameter:**
-  - add `Settings.SORT_CORPORA_DEFAULT: bool = True`;
-  - add a `sort_corpora: bool | None` field to the request models that take `corpora`, via a shared mixin or a model validator. This is needed because the `AfterValidator` of `CorporaParam` (`korp/api/params.py:14–22`) cannot see other fields.
-  - `CorporaParam` keeps deduplication in request order, and sorting happens in the model validator unless disabled.
-- **Order assumptions:** check `which_hits` and the cache keys and checksums. Keep cache keys order-independent where the output does not depend on order. `CorporaParam` has about 20 uses.
+**Decision (Jyrki Niemi, 2026-12-10): `/concordance` only.** `sort_corpora` and the setting `CONCORDANCE_SORT_CORPORA_DEFAULT` apply only to `/concordance` (GET and POST), the only route whose *content* depends on the order of `corpora`: `offset` and `limit` select hits from the corpora concatenated in that order. On the other routes the order changes at most the key order of per-corpus objects or the order of progress events (`/concordance/sample` shuffles the corpora; frequency rows are sorted by count and value). Other routes keep sorting `corpora`, and `sort_corpora` gives 422 there. Keeping `corpora` sorted on `/dependency-relations` also keeps its `max_results` cutoff deterministic in the split-table path, which has no tie-break. The setting name follows SB's area-prefix pattern (`CACHE_*`, `RATE_LIMIT_*`) and `RATE_LIMIT_DEFAULT`.
+
+The first implementation (2026-12-09: all routes with `corpora`, through a base class `CorporaRequestModel`, and reordering the per-corpus objects of `/frequencies`, `/frequencies/time`, `/corpora/info` and `/token-distribution`) is archived as the local tag `old-branch/feature/sort-corpora-20261210`; its review led to this revision. Plan: `~/.claude/plans/plan-feature-sort-corpora-concordance-only.md`.
+
+Implemented 2026-12-10 on `sb-dev` `4ffc617` (worktree `backend-wt/sort-corpora`, three commits, not yet pushed; awaiting `/review-changes`):
+
+- **Commit 1, tests:** pin the sorted order of `/concordance` (`corpus_order`, `hits_by_corpus`, KWIC rows, a page across a corpus boundary with and without `pagination_state`, deduplication).
+- **Commit 2, `hits_by_corpus`:** rebuilt in `perform_query` in the order of `corpora`; before, it followed the completion order of the parallel queries or the order in `pagination_state`. Also orders the corpora inside the returned `pagination_state`.
+- **Commit 3, parameter and setting:**
+  - `Settings.CONCORDANCE_SORT_CORPORA_DEFAULT: bool = True`, also in `.env.template`; README paragraph and CHANGELOG entry;
+  - in `korp/api/routers/concordance.py`: `UnsortedCorporaParam` (deduplicates in request order) and `SortCorporaParam` (`bool | SkipJsonSchema[None]`, default `None` = the setting); `ConcordanceRequest` redeclares `corpora` with the former and sorts it in a model validator. `params.py`, `SearchQueryRequest` and the other routers are unchanged;
+  - the concordance checksum and cache keys stay order-independent (`sorted(corpora)`).
+- **For the PR:** why only `/concordance`; the first three-state request boolean in SB (alternative: `default_factory` reading the setting, which leaves OpenAPI without a default); an invalid value gives two error entries (`bool_parsing` and `none_required`; still so with FastAPI 0.165.0); `hits_by_corpus` now always follows `corpus_order`; `Authorizer.check_authorization` gets the corpora in request order with `sort_corpora=false` (same set).
+- **Deferred:** cache-independent key order of per-corpus objects in `/frequencies`, `/frequencies/time`, `/corpora/info` and `/token-distribution` (a possible `fix/` PR); `sort_corpora` for `/dependency-relations/sentences` and `/time/sentences`, if KP's frontend needs it; the docstring of `Authorizer.check_authorization` (corpora deduplicated and normalized, in unspecified order).
+- **KP deployment (later):** `CONCORDANCE_SORT_CORPORA_DEFAULT=false` in KP's `.env` (Ansible); frontend-vue should send `corpora` in the chooser's order.
 
 ### 8. `feature/info-plugins`: list loaded plugins in `/info` (after 4; small)
 
