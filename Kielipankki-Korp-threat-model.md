@@ -80,4 +80,8 @@ lists, the items in the `.info` file of a corpus.
 
 - _TBD_: whether resource exhaustion by legitimate but expensive CQP queries is handled only by timeouts and rate
   limiting.
+- _TBD_: the `/concordance` `pagination_state` checksum has no server secret, so a client can forge the saved hit
+  counts. This distorts only that client's own pagination, and authorization is still checked for the requested
+  corpora. An HMAC with a server secret would make it tamper-proof. (Security review of `feature/sort-corpora`,
+  2026-12-10.)
 - Frontend configuration and corpus configurations are public.
