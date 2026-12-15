@@ -286,7 +286,7 @@ Jira: [KP-12247](https://jira.eduuni.fi/browse/KP-12247).
 
 The first implementation (2026-12-09: all routes with `corpora`, through a base class `CorporaRequestModel`, and reordering the per-corpus objects of `/frequencies`, `/frequencies/time`, `/corpora/info` and `/token-distribution`) is archived as the local tag `old-branch/feature/sort-corpora-20261210`; its review led to this revision. Plan: `~/.claude/plans/plan-feature-sort-corpora-concordance-only.md`.
 
-Implemented 2026-12-10 on `sb-dev` `4ffc617` and reviewed with `/review-changes` on 2026-12-10 (worktree `backend-wt/sort-corpora`, three commits); SB PR [#77](https://github.com/spraakbanken/korp-backend/pull/77) opened 2026-12-11:
+Implemented 2026-12-10 on `sb-dev` `4ffc617` and reviewed with `/review-changes` on 2026-12-10 (worktree `backend-wt/sort-corpora`, three commits); SB PR [#77](https://github.com/spraakbanken/korp-backend/pull/77) opened 2026-12-11. **Merged** by SB on 2026-12-15 (rebase merge: `53d1e9c`, `abf2278`, `adeeabf`), without changes. The commits as reviewed:
 
 - **Commit 1, tests** (`f85529b`): pin the sorted order of `/concordance` (`corpus_order`, KWIC rows, a page across a corpus boundary, `hits_by_corpus` with serial queries, deduplication).
 - **Commit 2, `hits_by_corpus`** (`367d60b`): rebuilt in `perform_query` in the order of `corpora`; before, it followed the completion order of the parallel queries or the order in `pagination_state`. Also orders the corpora inside the returned `pagination_state`; documented in the field description and the CHANGELOG (“Changed”). Test: a page read from a reversed `pagination_state`.
@@ -296,7 +296,7 @@ Implemented 2026-12-10 on `sb-dev` `4ffc617` and reviewed with `/review-changes`
   - the concordance checksum and cache keys stay order-independent (`sorted(corpora)`).
 - **For the PR:** why only `/concordance`; the first three-state request boolean in SB (alternative: `default_factory` reading the setting, which leaves OpenAPI without a default); an invalid value gives two error entries (`bool_parsing` and `none_required`; still so with FastAPI 0.165.0); `hits_by_corpus` now always follows `corpus_order`; `Authorizer.check_authorization` gets the corpora in request order with `sort_corpora=false` (same set).
 - **Deferred:** cache-independent key order of per-corpus objects in `/frequencies`, `/frequencies/time`, `/corpora/info` and `/token-distribution` (a possible `fix/` PR); `sort_corpora` for `/dependency-relations/sentences` and `/time/sentences`, if KP's frontend needs it; the docstring of `Authorizer.check_authorization` (corpora deduplicated and normalized, in unspecified order).
-- **Open in PR #77:** SB may prefer showing the setting as the default in OpenAPI (through `customize_openapi_response`), or dropping `CONCORDANCE_SORT_CORPORA_DEFAULT` so that `sort_corpora` always defaults to `true`.
+- **SB's response to PR #77:** merged as is, so the setting `CONCORDANCE_SORT_CORPORA_DEFAULT` stays and OpenAPI shows no default for `sort_corpora`. Martin Hammarstedt suggested that the frontend could sort `corpora` by display name by default, as the order of corpus ids is not very transparent, though the order would then depend on the interface language; to consider in frontend-vue.
 - **KP deployment (later):** `CONCORDANCE_SORT_CORPORA_DEFAULT=false` in KP's `.env` (Ansible); frontend-vue should send `corpora` in the chooser's order.
 
 ### 8. `feature/info-plugins`: list loaded plugins in `/info` (after 4; small)
@@ -370,7 +370,7 @@ Branches that came up while working on the plan, outside its numbered branches. 
 
 - `test/cwb-error-decoding`: tests for SB's `run_cqp` error fixes (`973223b`); PR #70, merged by SB on 2026-11-04 as `2959505`. Jira: [KP-12277](https://jira.eduuni.fi/browse/KP-12277).
 - `fix/cqp-registry-errors`: ignore CQP registry errors in `CWB.run_cqp`, so that one broken registry file no longer makes every CQP request fail; PR #71, merged by SB on 2026-11-04 as `2b27a4d`. Jira: [KP-12278](https://jira.eduuni.fi/browse/KP-12278).
-- `test/response-contracts-settings`: make `tests/unit/test_response_contracts.py` independent of test order (two tests failed when the file was run alone without `CWB_REGISTRY` in `.env`); found in the review of `feature/sort-corpora`. One commit `edd7e8a` on `sb-dev` `4ffc617`, reviewed with `/review-changes` on 2026-12-15; SB PR [#78](https://github.com/spraakbanken/korp-backend/pull/78) opened 2026-12-15.
+- `test/response-contracts-settings`: make `tests/unit/test_response_contracts.py` independent of test order (two tests failed when the file was run alone without `CWB_REGISTRY` in `.env`); found in the review of `feature/sort-corpora`. Reviewed with `/review-changes` on 2026-12-15; PR [#78](https://github.com/spraakbanken/korp-backend/pull/78), merged by SB on 2026-12-15 as `1cb8c4a`.
 
 ### Not in this plan
 
