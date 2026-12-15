@@ -366,10 +366,11 @@ Jira: [KP-12248](https://jira.eduuni.fi/browse/KP-12248).
 
 ### Unplanned branches
 
-Branches on SB's CQP error handling that came up while working on the plan, outside its numbered branches. Both are done; details are in the inventory of the current-state page.
+Branches that came up while working on the plan, outside its numbered branches. Details are in the inventory of the current-state page.
 
 - `test/cwb-error-decoding`: tests for SB's `run_cqp` error fixes (`973223b`); PR #70, merged by SB on 2026-11-04 as `2959505`. Jira: [KP-12277](https://jira.eduuni.fi/browse/KP-12277).
 - `fix/cqp-registry-errors`: ignore CQP registry errors in `CWB.run_cqp`, so that one broken registry file no longer makes every CQP request fail; PR #71, merged by SB on 2026-11-04 as `2b27a4d`. Jira: [KP-12278](https://jira.eduuni.fi/browse/KP-12278).
+- `test/response-contracts-settings`: make `tests/unit/test_response_contracts.py` independent of test order (two tests failed when the file was run alone without `CWB_REGISTRY` in `.env`); found in the review of `feature/sort-corpora`. One commit `edd7e8a` on `sb-dev` `4ffc617`, reviewed with `/review-changes` on 2026-12-15; SB PR [#78](https://github.com/spraakbanken/korp-backend/pull/78) opened 2026-12-15.
 
 ### Not in this plan
 
