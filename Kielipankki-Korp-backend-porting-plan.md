@@ -29,7 +29,7 @@ Decisions (Jyrki Niemi, 2026-10-26–27):
 - **Undefined corpora**, high priority (the frontend is adapted later):
   - `/info` gets a parameter of its own, because it turns on the slower, thorough CQP check rather than reporting. The name follows SB's style of naming the effect on the response (`include_combined`, `expand_prequeries`): `exclude_undefined_corpora=true` (renamed from `check_corpora` on 2026-11-05), accepted by SB in PR #72.
   - `/corpora/info` keeps `report_undefined_corpora`. It first checks only the registry files and selects the corpora in CQP only if getting the information then fails, so it needs no setting for the check method (`CHECK_AVAILABLE_CORPORA_STRICTLY` was dropped).
-- **Also to be ported:** configurable corpus sorting, and secondary contexts (used by 18 KP corpora, `3 line/1 sentence`).
+- **Also to be ported:** configurable corpus sorting, and secondary contexts (used by the 9 ScotsCorr corpora, `3 line/1 sentence`).
 - **Deferred**, to be ported later and outside this plan: the old `/corpus_config` extensions (attribute-list presets, extra presets, and `_template.yaml` templates for corpus subdirectories; source branches `f-corpusconfig-attrlist-presets`, `f-corpusconfig-corpus-subdir-templates`, `t-corpusconfig-subdir-templates-tests`). Subdirectories themselves are in `sb-dev` since `58bc566` (see the current-state inventory). They are step 10 of the order below ([KP-12249](https://jira.eduuni.fi/browse/KP-12249)).
 - **Skipped:**
   - the Korp 2.8 `korp.cgi` leftovers (names, `params_z`, DB corpus info, restricted sentences), except TMPDIR, which is ported (branch 10);
@@ -85,7 +85,7 @@ Two principles:
 | 3 | Plugins repo: P2, then `feature/packaging`, `test/fastapi-plugin-tests` and `feature/lemgramcompleter` | lemgramcompleter needs only SB's existing router support, so it tests the packaging, the test setup and the endpoint path before the hooks exist. |
 | 4 | Branches 3, 4, 8: `test/plugin-tests`, `feature/plugin-hooks`, `feature/info-plugins` | The largest item, and it blocks the behaviour-modifying plugins. Start once SB has commented on the issue. |
 | 5 | `contenthider` and `charcoder` ports, developed against the unmerged branch 4 (via `kp/deploy`) | contenthider protects hidden content and charcoder makes queries with special characters work, so both block deployment. charcoder is the simplest hooks plugin, a first check of the API. |
-| 6 | Branch 6 `feature/secondary-contexts` | 18 KP corpora use it. Can run in parallel with 4–5 while reviews are pending. |
+| 6 | Branch 6 `feature/secondary-contexts` | The 9 ScotsCorr corpora use it. Can run in parallel with 4–5 while reviews are pending. |
 | 7 | `logger` port | Production needs logging; test deployments do not. |
 | 8 | Branch 7 `feature/sort-corpora` | Independent and moderate in size; no client relies on it yet. |
 | 9 | Branch 5 `feature/plugin-internal-calls`, then `kwicdownload` | Large (korpexport), and the frontend currently downloads on the client side. |
@@ -266,17 +266,26 @@ Jira: [KP-12255](https://jira.eduuni.fi/browse/KP-12255).
 
 Jira: [KP-12246](https://jira.eduuni.fi/browse/KP-12246).
 
-**Tests first:** functional tests (`tests/functional/test_concordance*.py`) for the current `context`, `left_context`, `right_context` and `default_context` behaviour, including a struct unit such as `1 sentence`. Cover `/concordance`, `/concordance/sample` and `/dependency-relations/sentences`.
+**Design (decided with Jyrki Niemi, 2026-12-15; refined in the review, 2026-12-16):**
+- Separator `/`, as in Korp 2.8 and KP `master`: `,` `:` `|` are already delimiters in context values, `+` decodes to a space, `&` `#` `=` need encoding, and a keyword or separate parameters would need frontend changes.
+- Any number of context parts `<count> <unit>`, e.g. `30 words/2 sentence/1 paragraph`; the result is the context within all of them. Of parts with the same unit, only the smallest is kept.
+- The backend gives CQP the part measured in words, or the first part if there is none; the other parts trim the rows after CQP. Without a part in words, the smallest part should come first, and it must be a structure of the corpus, as otherwise CQP gives its default of 25 characters.
+- Structural limits follow CQP’s rules: the left side is counted from the first match token and the right side from the last one, and a token outside all regions of the structure gives 20 words on that side (`cqp/concordance.c`). So the result does not depend on which part CQP gets.
+- A count of 0 in any part gives `0 words`, i.e. no context. Character units only alone (422 when combined). A structural attribute with values, such as `sentence_id`, stands for its structure. A limit whose unit is not a structure of the corpus has no effect, without an error. Aligned rows are not trimmed.
+- The limit structures are added to the CQP `show` list and removed from the tokens unless requested (as the structure or one of its attributes).
 
-**`korp/api/params.py`:** allow `primary/secondary` in `DefaultContextParam` (now `^\d+\s+[\w_-]+$`), and validate per-corpus contexts.
+Implemented 2026-12-15 on `sb-dev` `4ffc617` (worktree `backend-wt/secondary-contexts`), reviewed with `/review-changes` on 2026-12-15–16 and rebased onto `upstream/dev` `368cef1` on 2026-12-16; SB PR [#79](https://github.com/spraakbanken/korp-backend/pull/79) opened 2026-12-16. The commits as reviewed:
 
-**`korp/api/routers/concordance.py`:**
-- Split each context into the CQP context and `context2` in `parse_parameters` (L458).
-- Trim rows in `query_parse_lines` (L1508) after `_parse_tokens`, updating every item of `matches`.
-- Fix the bug in the old code: in Korp 8, `structs["open"]` is a list of `{tag: {...}}` dicts, so a struct-based right context never matched.
-- The structure of the secondary unit must be visible in the CQP output. Either add it to the CQP `show` list internally and drop it from the output unless it was requested, or document the requirement. Decide while implementing; the first is more robust.
-
-**`korp/api/routers/dependency_relations.py`:** the same for its `default_context`.
+- **Commit 1, tests** (`ed5870a`): test corpus `testcorpus7` (two paragraphs, five sentences, `line` structures crossing sentences); pins `default_context`, `context`, `left_context` and `right_context` of `/concordance` and `default_context` of `/concordance/sample`.
+- **Commit 2, feature** (`76676b1`):
+  - in `korp/api/routers/concordance.py`: `ContextLimit`, `split_context`, `_apply_context_limits` and its helpers, and `ConcordanceParameters.context_limits`, `context_limit_units` and `shown_attributes`;
+  - the value pattern in `korp/api/params.py`; README, CHANGELOG and OpenAPI descriptions;
+  - unit tests in `tests/unit/test_concordance_context.py` and functional tests on `testcorpus7`;
+  - no change in `dependency_relations.py`, which uses `concordance.parse_parameters`. The old code’s bug (in Korp 8, `structs["open"]` is a list of `{tag: {...}}` dicts, so a struct-based right context never matched) does not carry over.
+- **For the PR:** why `/`; missing structures are ignored as limits (a 422 offered as an alternative); CQP’s 20-word fallback rather than stopping at the nearest boundary of the structure; no limit on the number of parts.
+- **Known limitations (in the PR):** “outside a structure” is decided from the boundaries in the row, and a row without any counts as inside; a single `0 <structure>` keeps CQP’s behaviour (no context, except 20 words on the left in the last region of the corpus and on the right in the first one); a structure with values but no attribute names (see “Upstream issues found” in the current-state page).
+- **Rejected in the review:** a cap on the number of parts; a default `MAX_KWIC_ROWS`.
+- **Tested by hand** on `scots_royal`: `2 line/1 sentence` stops at the letter boundaries, whereas `2 line` crosses into the neighbouring letters. Not yet compared with KP’s production Korp (see the testing section).
 
 ### 7. `feature/sort-corpora` (source: `dev-v8.2` `28c8cd0`)
 
@@ -509,7 +518,7 @@ Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an 
 - **Branch 8:** `/info` with each `INFO_SHOW_PLUGINS` value and two plugins loaded.
 - **Branch 9:** start the backend with `ROUTE_REWRITES` containing an alias and an override, then check with curl that both are served by the target routes, and that the server refuses to start with a bad target.
 - **Branch 10:** with `CQP_TMPDIR` set to an empty directory, a large sorted concordance query leaves `sort`'s temporary files there (watch with `inotifywait` or `ls` while it runs).
-- **Branch 6:** one of the 18 KP corpora with `3 line/1 sentence` gives the same KWIC as KP's production Korp (`master`, which has the feature).
+- **Branch 6:** one of the 9 ScotsCorr corpora with `3 line/1 sentence` gives the same KWIC as KP's production Korp (`master`, which has the feature).
 - **End to end, after the plugin ports:**
   1. Start the backend (`uv run uvicorn korp.main:app`) with KP test corpora and `PLUGINS=["korpplugins.logger","korpplugins.contenthider","korpplugins.charcoder"]`.
   2. Query `/concordance` with curl: GET and POST, with and without `stream=true`.
