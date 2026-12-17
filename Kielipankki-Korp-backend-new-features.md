@@ -7,6 +7,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16, from the code of `
 | # | Feature | Branch | Status |
 |---|---|---|---|
 | 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; SB issue [#80](https://github.com/spraakbanken/korp-backend/issues/80) opened 2026-12-17; not started |
+| 2 | [Structural attributes for aligned regions in parallel corpora](Kielipankki-Korp-backend-aligned-structs) | `feature/aligned-structs` | planned 2026-12-17; not started |
 
 
 ## 1. Unambiguous KWIC output with CQP’s separator options (`fix/kwic-separators`)
@@ -18,3 +19,14 @@ Plan: [Kielipankki Korp backend: unambiguous KWIC output with CQP’s separator 
 - **Requires:** CWB 3.4.25 or newer (now 3.4.12). Recommendation: raise the minimum and ask SB whether the old parser should be kept for older CWB versions.
 - **Effect on KP:** `charcoder` stays for the existing corpora; the fix makes it possible to retire it after re-encoding the corpora without the special-character encoding (except possibly for `|`).
 - **Order:** independent of the plugin work; start after PR #79 is merged, as both change `concordance.py`.
+
+
+## 2. Structural attributes for aligned regions in parallel corpora (`feature/aligned-structs`)
+
+Plan: [Kielipankki Korp backend: structural attributes for aligned regions in parallel corpora](Kielipankki-Korp-backend-aligned-structs). Jira: none yet. SB issue: none yet.
+
+- **Problem:** the aligned part of a KWIC row from a parallel corpus has only positional attributes. CQP never prints `PrintStructures` for aligned lines, and prints tags of `show`n structural attributes only where a structure starts or ends inside the aligned region, so enclosing structures such as `text` never appear.
+- **Fix:** after `cat`, translate the current page of hits to the aligned corpus with CQP’s `from … to` (CQP 3.4.9+), after filtering out unaligned hits with an alignment-constraint subquery, and `tabulate` each attribute in `struct_attributes`, one command per attribute. The values are matched to the rows by the match start position and returned in a new field `aligned_structs`.
+- **Requires:** CWB 3.4.15 or newer for correct values in sorted results (`cut` following the sort order); with older versions some values are missing but none are wrong.
+- **Frontend:** `frontend-vue` must show `aligned_structs` for the linked row, and keep the `structs` of aligned tokens.
+- **Order:** after `fix/kwic-separators`, which changes the same functions and adds aligned test corpora.
