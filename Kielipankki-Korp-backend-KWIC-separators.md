@@ -1,0 +1,176 @@
+# Kielipankki Korp backend: unambiguous KWIC output with CQP’s separator options
+
+_Created by Claude (Opus 5.5) with Claude Code on 2026-12-16 (moved from [new features](Kielipankki-Korp-backend-new-features) on 2026-12-17), from the code of `sb-dev` (`368cef1`) and tests with CWB 3.5.1, at Jyrki Niemi's request. Later edits may be by others._
+
+**This page covers the Korp backend only.** It is the plan for item 1 of [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features), the branch `fix/kwic-separators`. The conventions of the [porting plan](Kielipankki-Korp-backend-porting-plan) for branches, commits, code style and checks apply. Line numbers refer to `sb-dev` at `368cef1` (2026-12-15) and go stale as `sb-dev` moves.
+
+Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
+
+A `fix/` branch, as it fixes rows that are dropped or parsed wrongly; to SB it is a bug fix, even though KP has worked around the bug with `charcoder` instead of fixing it.
+
+## Problem
+
+CQP’s default KWIC output separates tokens with a space and the attribute values of a token with `/`, and prints structure tags as `<name value>` within tokens and in the `PrintStructures` prefix `<name value>…: `. `query_parse_lines` and its helpers (`korp/api/routers/concordance.py:1451–1700`) parse this with heuristics, so a space, `/`, `<` or `>` in a value breaks the row. KP has avoided this by encoding ` /<>|` in its corpora as U+007F–U+0083 and decoding them in the `charcoder` plugin.
+
+SB avoids most of it in Sparv’s CWB export (`make_token_line` in `sparv/modules/cwb/cwb.py`; the handling of spaces and `/` is unchanged since 2020, the same in Sparv 5.3.1 and on the unreleased `dev` at `1afb1887`, 2026-12-09; its docstring: “Whitespace and / need to be replaced for CQP parsing to work. / is only allowed in the word itself.”):
+- In `word`, whitespace and newlines become `_`, with a warning. A `/` is kept, as the backend splits a token on `/` from the right, so the word absorbs any extra slashes.
+- In the other positional attributes, spaces become `_`, and `/` is **removed**.
+- `<`, `>` and `&` are written as entities and decoded by `cwb-encode -x`, so the corpora do contain literal `<` and `>`.
+- Structural attribute values are only XML-escaped, so they can contain spaces, `/`, `<` and `>`.
+- Control characters (Unicode category Cc) are removed from the source text on import by default (the importers’ `keep_control_chars: false`), and again from token lines in the CWB export, except TAB, LF and CR. Structural attribute values are not filtered separately in the export.
+- Since `dev` commits `a66df0bc` (2026-06-12) and `a8f48386` (2026-08-14), not yet released: TAB, LF and CR in annotation values, structural attribute values included, are written as `&#9;`, `&#10;` and `&#13;`. As `cwb-encode -x` decodes only the five named entities, they stay in the corpus as these literal strings, so a TAB can no longer get into a structural attribute value (the cause of SB issue #6).
+
+So SB’s corpora lose data (spaces and underscores become indistinguishable, and slashes disappear from lemmas and tags), and a `>` in a structural attribute value can still break rows in them. Corpora not built with Sparv, such as KP’s or other Korp installations’, get none of this protection.
+
+Reproduced on 2026-12-16 through `/concordance` with a small corpus (positional attributes `word`, `lemma`, `msd`, structural attributes `text_title`, `sentence_id`) and an aligned corpus:
+
+| Value | Result |
+|---|---|
+| Space in a positional attribute (`New York`, `N N`) | Row dropped |
+| `/` in a positional attribute (`and/or`, `C/C`) | Values out of sync: word `and/or/and/or`, lemma `C`, msd `C` (the token is split on `/` from the right) |
+| `>` in a structural attribute shown in tokens (`sentence_id="s6>x"`) | `id` becomes `s6`, and the word becomes `x>Gamma` |
+| `><` or `>:  ` in a `PrintStructures` value | Row dropped |
+| Aligned line that fails to parse (e.g. a space in a value) | The aligned part of the row is dropped |
+| `<b>`, `x<y`, `a>b` in token values; a space or a leading `<` in a structural attribute value | Correct, partly by luck |
+
+Rows are dropped without an error (`query_parse_lines` catches `IndexError` and `ValueError`), while the hit counts still include them. A related limitation is already on the current-state page under Upstream issues: a structure with a value but no attribute name (`<line 1>`) drops the row.
+
+Also found by reading the code, not reproduced: an aligned line is attached to `kwic[-1]`, so if its base row was dropped and the aligned line itself parses, it ends up in the previous row.
+
+## CQP options
+
+From the CQP manual (`cqp_manual/interfacing.tex`, appendix) and `cqp/concordance.c`:
+- `AttributeSeparator` (CWB 3.4.18) replaces the `/` between the attribute values of a token.
+- `TokenSeparator` (3.4.24) replaces the space between tokens.
+- `StructureDelimiter` (3.4.25) is added before and after each structure tag within a token (default: empty). It is needed too: without it, a `>` in a structural attribute value inside a token stays ambiguous.
+- None of them affect the `PrintStructures` prefix.
+- The strings must be given literally in the `set` command; CQP has no escape sequences.
+
+Chosen separators: the ASCII information separators, as constants in `korp/cqp.py`:
+- `AttributeSeparator`: US `\x1f`
+- `TokenSeparator`: RS `\x1e`
+- `StructureDelimiter`: GS `\x1d`
+
+Why these:
+- TAB, which the CQP manual suggests, can occur in structural attribute values: `cwb-encode` keeps a TAB from an XML attribute value (checked with `cwb-s-decode`).
+- Other C0 controls pass through `cwb-encode` unless the corpus is encoded with `-C`, which replaces them with `?`. In practice they do not occur in text, and Sparv removes them from the source text by default, so they are practically absent from SB’s corpora.
+- Private-use characters were rejected: real text uses them (e.g. MUFI characters in historical texts). They also make Python’s decoding and splitting about 60 % slower, as a line then needs two bytes per character, although that is only about 16 ms per 1,000 KWIC lines of 60 tokens.
+- Unicode noncharacters (U+FDD0–U+FDEF) would be acceptable, but `cwb-encode` does not reject them either, and as multi-byte characters they have the same cost.
+- The C0 characters do not collide with `charcoder`’s U+007F–U+0083.
+- `str.splitlines()` treats `\x1c`–`\x1e` as line breaks. `CWB._iter_lines` already splits on `"\n"` only (`korp/cwb.py:102–116`), but new code must not use `splitlines()`.
+
+## Output format with the options
+
+Observed with CQP 3.5.1 (TS, AS and SD stand for the three separators):
+- Base line: `<cpos>: ` + optional `<name value>…<name value>: ` (`PrintStructures`, value-less `<name>`) + TS + tokens separated by TS.
+  - The TS after the prefix is always there, also with an empty left context, because CQP adds the separator whenever the line buffer is non-empty, and it already holds the cpos.
+- Aligned line: `--><corpus>: ` + tokens separated by TS, with no `PrintStructures` and no leading TS; or `--><corpus>: (no alignment found)`.
+- Token: zero or more SD`<name value>`SD or SD`<name>`SD, then the attribute values separated by AS, then zero or more SD`</name>`SD.
+- With `LeftKWICDelim` set to the left delimiter + TS and `RightKWICDelim` to TS + the right delimiter, the match delimiters are tokens of their own, as now with the spaces.
+- `PrintStructures` values are printed in the order of the `set PrintStructures` list.
+
+A value containing `-->corpus:` is harmless: the header is recognized only at the start of an output line, and a value cannot contain a newline. A proof-of-concept parser parsed all base and aligned rows of the test corpora correctly.
+
+What remains ambiguous:
+- A `PrintStructures` value containing `><` followed by the name of the next printed attribute and a space.
+- An aligned region of one token whose word is exactly `(no alignment found)`, when only `word` is shown and no structure tag is printed; the current format has the same ambiguity.
+- Values containing the separator characters themselves, possible only in a corpus encoded without `-C`.
+
+## Design
+
+- **Constants** in `korp/cqp.py`, together with `LEFT_DELIM` and `RIGHT_DELIM` (`korp/cqp.py:15–16`): `ATTRIBUTE_SEPARATOR`, `TOKEN_SEPARATOR` and `STRUCTURE_DELIMITER`.
+  - A comment on the choice and on the constraints on the values:
+    - all distinct, and none contained in another;
+    - no CR or LF;
+    - no `'`, which would end the quoted string in the `set` command;
+    - no backslash, which CQP’s lexer treats as an escape.
+  - Constants, not settings: a different value is a one-line code change, and a setting would be added only for a speculative need.
+  - The code must not assume that the values are single characters: split with `str.split`, and build regular expressions from the constants with `re.escape` at call time (`re` caches compiled patterns), so that a test can monkeypatch them.
+- **Match delimiters:** change `LEFT_DELIM` from `---:::` to STX `\x02` and `RIGHT_DELIM` from `:::---` to ETX `\x03` (“start of text” and “end of text”).
+  - Reproduced 2026-12-16: a corpus word `---:::` or `:::---` disappears from the row when only `word` is shown. The match start or end is also set at it, so a delimiter word after the real one moves the highlighted match.
+  - A collision needs a token that is exactly the delimiter string: only `word` shown and no structure tag printed on that token. That is the same with the new separators. Control characters cannot collide in corpora encoded with `cwb-encode -C`, and practically not in corpora built with Sparv.
+  - Tested with CQP 3.5.1.
+  - The delimiters are used only within the backend (not by the plugins or the frontend), so changing them affects nothing else.
+- **CQP command** in `query_corpus` (`concordance.py:1384–1392`):
+  - Add `set AttributeSeparator '…'; set TokenSeparator '…'; set StructureDelimiter '…';`.
+  - Put `TOKEN_SEPARATOR` into the KWIC delimiters instead of the spaces (`LEFT_DELIM + TOKEN_SEPARATOR`, `TOKEN_SEPARATOR + RIGHT_DELIM`), so that they stay tokens of their own.
+- **`PrintStructures`** (`_parse_line_structs`, `concordance.py:1470–1506`):
+  - The prefix ends at the first `": " + TOKEN_SEPARATOR`.
+  - Split it with a regular expression built from the names actually printed, in the order of `set PrintStructures`. That is `struct_attributes` restricted to the corpus’s structural attributes, so it needs an ordered list instead of the set `ls_attrs`.
+  - A value-less `<name>` gives `None`, as now.
+  - The `><` heuristic goes away.
+  - Check in the tests that CQP skips requested attributes missing from the corpus (run with `ignore_missing_display_attributes=True`).
+- **Tokens** (`_TokenParseState` and `_parse_tokens`, `concordance.py:1509–1614`):
+  - Split the line on `TOKEN_SEPARATOR`.
+  - For each token, separate the SD-wrapped tags from the attribute values with a regular expression. Opening and closing tags are told apart by `</`, and an opening tag is split into name and value at its first space.
+  - The values are split on `ATTRIBUTE_SEPARATOR` with `strict=True`, as now.
+  - The state for structure values split across words goes away, so `_TokenParseState` shrinks or disappears.
+  - The result keeps the current `structs` shape exactly (`open` as a list of `{tag: {attr: value}}`, `close` deduplicated, in the current order), because `feature/secondary-contexts` (PR #79) builds on it.
+- **`query_parse_lines`** (`concordance.py:1617–1700`):
+  - Pass the line instead of `line.split()`.
+  - Recognize `(no alignment found)` by comparing the whole remainder.
+  - Keep skipping a row that still fails, but log a warning, as a failure now means a bug or a corpus with control characters.
+  - Skip the aligned lines of a skipped base row (separate commit).
+- **Unchanged:** `_parse_line_header`. `/concordance/sample`, free-order queries and the dependency-relation sentences (`dependency_relations.py:2329`) go through the same code, so they are covered.
+- **Minimum CWB version** (README:46, now 3.4.12): raise it to 3.4.25, the version that added `StructureDelimiter`; 3.5.0 is the first stable release that has all three options.
+  - An older CQP presumably fails on the unknown option. Not tested, as no older CQP is installed here.
+  - The alternative is to keep the current parser for an older CWB. That needs about 20–30 lines of new code: a CQP version check at startup, as the `set` commands are written before CQP runs, a condition on the `set` commands, and the choice of parser. The real cost is keeping the roughly 110 lines of the current heuristics and testing both paths. The old path can be tested with a current CQP, which prints the old format when the options are not set.
+  - Recommendation: require 3.4.25 and ask SB in the PR whether they want the old parser kept.
+- **Not in this branch:** the `<line 1>` limitation. The new parser would make it easy to fix, but it needs a decision on the output shape for a structure without attribute names. Separate follow-up.
+
+## Tests
+
+- **Aligned corpora in the test data:** `tests/corpusutils.CWBEncoder` has no support for them yet.
+  - Add an alignment file next to the VRT files, in `cwb-align` output format (header line, then beads `start end start end type score`).
+  - Encode it with `cwb-align-encode -D` and add `ALIGNED <target>` to the source corpus’s registry file. In the scratch test it was added by hand; check whether `cwb-align-encode` does it.
+  - Check that the CWB data cache (`tests/data/corpora/cwb-cache`, `_cached_corpus_is_outdated`) also takes the alignment file into account.
+- **Test corpora:** a pair, e.g. `testcorpus8` and its aligned corpus (`testcorpus7` is used by PR #79). Ordinary sentences, sentences with each problem character in positional and structural attribute values, one unaligned base sentence, and a `-->corpus:` value. Encoded with `-x`, so `&lt;` and `&gt;` give `<` and `>`.
+- **Pinning tests on the current code**, for ordinary values:
+  - attribute values;
+  - opening and closing structures, nested and value-less;
+  - `PrintStructures`, including attributes missing from the corpus;
+  - match start, end and position;
+  - aligned rows and `(no alignment found)`;
+  - free-order deduplication.
+- **New tests:** each row of the Problem table, plus the aligned case; cpos 0, where the left context is empty.
+- **Unit tests** of the parsing helpers with fixed CQP output strings, so that the format details are visible without a corpus.
+- **Match delimiters:** corpus words `---:::` and `:::---` with only `word` shown.
+- **Other separator values:** one functional test with the constants monkeypatched to multi-character values, so that the code keeps working if someone changes them.
+- **Skipped aligned lines:** a base corpus with a `<line 1>`-style structure, requested in `attributes`, that the aligned corpus lacks.
+
+## Proposed commit series
+
+1. Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`).
+2. Add tests pinning the current KWIC parsing (test corpora and tests for ordinary values).
+3. Skip the aligned lines of a skipped KWIC row.
+4. Use STX and ETX as the KWIC match delimiters, with a test for corpus words equal to the old delimiters. This does not need the newer CWB, as `LeftKWICDelim` and `RightKWICDelim` are old options.
+5. Use CQP’s separator options to parse KWIC rows: constants, CQP command, parsers, tests for the special characters, the minimum CWB version in the README, and a CHANGELOG entry under “Unreleased”.
+
+Commits 1–2 could be a `test/` PR of their own, if SB prefers smaller PRs.
+
+## Order and dependencies
+
+- Independent of the plugin work, so it can go into KP’s interim deployment (`kp/deploy`) before the hooks exist.
+- PR #79 (`feature/secondary-contexts`) changes `query_corpus`, `concordance.py` after `_parse_tokens`, and `tests/functional/test_concordance.py`. Start the branch after PR #79 is merged, or expect conflicts in those places.
+
+## For SB (the PR description)
+
+- It fixes rows with a `>` in a structural attribute value, which can occur in SB’s corpora.
+- It lets Sparv keep spaces and slashes in positional attributes, if SB wants that. The Sparv change would be separate and SB’s decision, and it needs this backend fix (and the minimum CWB version) to be deployed first. A CWB older than 3.4.25 would then mis-parse rows again.
+- It protects corpora not built with Sparv.
+- The separators practically cannot collide with SB’s corpus data, because Sparv removes control characters from the source text by default.
+
+## Effect on Kielipankki Korp
+
+- **`charcoder` is still needed** for the existing KP corpora, which contain the encoded U+007F–U+0083 characters, and its port ([KP-12264](https://jira.eduuni.fi/browse/KP-12264), porting plan step 5) is unaffected.
+- **Retiring `charcoder` later:** with this fix in SB, KP could encode new corpora without the special-character encoding and re-encode the old ones, then drop `charcoder`. Needed for that:
+  - an option in KP’s corpus encoding tools to leave the characters unencoded;
+  - re-encoding the corpora;
+  - a check of whether the frontend config or frontend code depends on the encoded characters.
+- **`|`** is encoded by `charcoder` for a different reason (it delimits the values of feature-set attributes), so it is not solved by this and needs a separate decision.
+
+## Verification
+
+- `uv run ruff check`, `uv run ruff format --check`, `uv run pyright`, and `uv run pytest --db-user=admin` from the worktree root.
+- Manual: the scratch script that reproduced the problem (`/concordance` with `TestClient` on the scratch corpora) gives every row correctly.
+- Optional: build CQP 3.4.24 from the CWB SVN to see the error that an older CQP gives.

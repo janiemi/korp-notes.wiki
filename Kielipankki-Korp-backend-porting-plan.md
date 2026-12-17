@@ -2,7 +2,7 @@
 
 _Created by Claude (Opus 5.5) with Claude Code on 2026-10-27, from the code of `sb-dev`, `future`, `dev-v8.2`, `master` and the plugin repositories, with the decisions made by Jyrki Niemi on 2026-10-26–27. Later edits may be by others._
 
-**This page covers the Korp backend only.** It complements [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state), which holds the inventory, the overall plan and the conventions; this page is the detailed plan for its step 4 (porting the features). Line numbers refer to `sb-dev` at `212ba62` (2026-10-15) and go stale as `sb-dev` moves. Mark branches as done (with the date) in the inventory of the current-state page.
+**This page covers the Korp backend only.** It complements [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state), which holds the inventory, the overall plan and the conventions; this page is the detailed plan for its step 4 (porting the features). Features that the current Kielipankki Korp does not have are planned in [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features). Line numbers refer to `sb-dev` at `212ba62` (2026-10-15) and go stale as `sb-dev` moves. Mark branches as done (with the date) in the inventory of the current-state page.
 
 The work is tracked in Kielipankki's Jira (not visible to SB) under the epics [KP-12233](https://jira.eduuni.fi/browse/KP-12233) (repository cleanup), [KP-12234](https://jira.eduuni.fi/browse/KP-12234) (KP core features), [KP-12235](https://jira.eduuni.fi/browse/KP-12235) (plugin hook facility), [KP-12236](https://jira.eduuni.fi/browse/KP-12236) (plugins repo) and [KP-12237](https://jira.eduuni.fi/browse/KP-12237) (deployment); the sections below link to their issues.
 
@@ -486,6 +486,7 @@ Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an 
 2. **`charcoder`** ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)):
    - `filter_request` applies to all fields whose name contains `cqp`. Translated queries (`query` with `query_language`) are not encoded unless branch 4 gets a hook on the final CQP (see Query translation in branch 4).
    - `filter_result` decodes a copy recursively, keys included; cached fragments are never mutated.
+   - In the longer run, `charcoder` may become unnecessary: with CQP's separator options, the core parses KWIC rows with a space, `/`, `<` or `>` in values correctly, so new corpora would not need the special-character encoding (except possibly `|`). The port is still needed for the existing corpora. See [Kielipankki Korp backend: unambiguous KWIC output with CQP's separator options](Kielipankki-Korp-backend-KWIC-separators).
 3. **`contenthider`** ([KP-12265](https://jira.eduuni.fi/browse/KP-12265)):
    - `applies_to` the concordance routes and the dependency-relation sentence routes.
    - `filter_request` adds the hidden structures to `struct_attributes`.
