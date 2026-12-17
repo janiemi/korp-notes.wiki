@@ -4,7 +4,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16 (moved from [new fe
 
 **This page covers the Korp backend only.** It is the plan for item 1 of [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features), the branch `fix/kwic-separators`. The conventions of the [porting plan](Kielipankki-Korp-backend-porting-plan) for branches, commits, code style and checks apply. Line numbers refer to `sb-dev` at `368cef1` (2026-12-15) and go stale as `sb-dev` moves.
 
-Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
+Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). SB issue: [#80](https://github.com/spraakbanken/korp-backend/issues/80) (opened 2026-12-17, from this plan). Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
 
 A `fix/` branch, as it fixes rows that are dropped or parsed wrongly; to SB it is a bug fix, even though KP has worked around the bug with `charcoder` instead of fixing it.
 

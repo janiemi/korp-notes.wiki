@@ -6,12 +6,12 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16, from the code of `
 
 | # | Feature | Branch | Status |
 |---|---|---|---|
-| 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; not started |
+| 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; SB issue [#80](https://github.com/spraakbanken/korp-backend/issues/80) opened 2026-12-17; not started |
 
 
 ## 1. Unambiguous KWIC output with CQP’s separator options (`fix/kwic-separators`)
 
-Plan: [Kielipankki Korp backend: unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators). Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
+Plan: [Kielipankki Korp backend: unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators). Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). SB issue: [#80](https://github.com/spraakbanken/korp-backend/issues/80). Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
 
 - **Problem:** the backend parses CQP’s default KWIC output (tokens separated by spaces, values by `/`, structure tags `<name value>`) with heuristics. A space, `/`, `<` or `>` in an attribute value therefore drops the row without an error or puts the values out of sync. The same applies to aligned rows. KP has worked around this with `charcoder` and encoded corpora, SB with Sparv’s CWB export, which replaces spaces with `_` and removes `/` in positional attributes (except in `word`).
 - **Fix:** set CQP’s `AttributeSeparator`, `TokenSeparator` and `StructureDelimiter` to the C0 information separators US, RS and GS, and the match delimiters to STX and ETX, all as constants in `korp/cqp.py`. Then rewrite the KWIC parsing to split on them.
