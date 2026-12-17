@@ -63,11 +63,19 @@ Why these:
 
 Observed with CQP 3.5.1 (TS, AS and SD stand for the three separators):
 - Base line: `<cpos>: ` + optional `<name value>…<name value>: ` (`PrintStructures`, value-less `<name>`) + TS + tokens separated by TS.
-  - The TS after the prefix is always there, also with an empty left context, because CQP adds the separator whenever the line buffer is non-empty, and it already holds the cpos.
+  - In word and structure contexts, the TS after the prefix is always there, also with an empty left context. In a character context, it is not (see below).
 - Aligned line: `--><corpus>: ` + tokens separated by TS, with no `PrintStructures` and no leading TS; or `--><corpus>: (no alignment found)`.
 - Token: zero or more SD`<name value>`SD or SD`<name>`SD, then the attribute values separated by AS, then zero or more SD`</name>`SD.
 - With `LeftKWICDelim` set to the left delimiter + TS and `RightKWICDelim` to TS + the right delimiter, the match delimiters are tokens of their own, as now with the spaces.
 - `PrintStructures` values are printed in the order of the `set PrintStructures` list.
+
+Character contexts (e.g. `default_context=20 chars`; Korp passes the unit to CQP, which accepts `char`, `chars`, `character` and `characters`) differ. Pointed out by Martin Hammarstedt in SB issue #80 and checked on 2026-12-17:
+- The left context follows the `PrintStructures` prefix (or `<cpos>: `) directly, with no TS, unless it is empty.
+- The left context is always exactly N characters (code points, as Python’s `len` counts them), separators and tags included. CQP cuts it at an arbitrary character, even in the middle of a value or a structure tag (`id s2>`SD`and/or`AS`and/or`). Near the start of the corpus, CQP pads it on the left with spaces to N characters.
+- The right context, after the right delimiter and TS, is also exactly N characters and cut at its end (`here`AS, SD`</sent`), except that it is shorter, without padding, when it reaches the end of the corpus.
+- Aligned lines are not affected: CQP prints the whole aligned region.
+- No frontend or corpus config of KP or SB uses character contexts (all use `1 sentence`, `1 paragraph` or `1 link`), so they come only from direct API use.
+- The current backend already handles them badly, also with ordinary values: edge fragments become tokens (`pha`/`alpha` from a cut `Alpha`, `./.<`/`sent` from a cut `</sentence_id>`), and rows are dropped (with `20 chars`, none of the 4 hits of a test query got a row).
 
 A value containing `-->corpus:` is harmless: the header is recognized only at the start of an output line, and a value cannot contain a newline. A proof-of-concept parser parsed all base and aligned rows of the test corpora correctly.
 
@@ -75,6 +83,7 @@ What remains ambiguous:
 - A `PrintStructures` value containing `><` followed by the name of the next printed attribute and a space.
 - An aligned region of one token whose word is exactly `(no alignment found)`, when only `word` is shown and no structure tag is printed; the current format has the same ambiguity.
 - Values containing the separator characters themselves, possible only in a corpus encoded without `-C`.
+- In a character context, a left edge cut right after a space in a value looks like padding; the fragment is then kept only if the token count also happens to equal the match position (see Design).
 
 ## Design
 
@@ -95,7 +104,8 @@ What remains ambiguous:
   - Add `set AttributeSeparator '…'; set TokenSeparator '…'; set StructureDelimiter '…';`.
   - Put `TOKEN_SEPARATOR` into the KWIC delimiters instead of the spaces (`LEFT_DELIM + TOKEN_SEPARATOR`, `TOKEN_SEPARATOR + RIGHT_DELIM`), so that they stay tokens of their own.
 - **`PrintStructures`** (`_parse_line_structs`, `concordance.py:1470–1506`):
-  - The prefix ends at the first `": " + TOKEN_SEPARATOR`.
+  - In word and structure contexts, the prefix ends at the first `": " + TOKEN_SEPARATOR`.
+  - In a character context, the left context is the last N characters before `TOKEN_SEPARATOR + LEFT_DELIM`, so the prefix is everything before them (ending in `": "`).
   - Split it with a regular expression built from the names actually printed, in the order of `set PrintStructures`. That is `struct_attributes` restricted to the corpus’s structural attributes, so it needs an ordered list instead of the set `ls_attrs`.
   - A value-less `<name>` gives `None`, as now.
   - The `><` heuristic goes away.
@@ -106,16 +116,22 @@ What remains ambiguous:
   - The values are split on `ATTRIBUTE_SEPARATOR` with `strict=True`, as now.
   - The state for structure values split across words goes away, so `_TokenParseState` shrinks or disappears.
   - The result keeps the current `structs` shape exactly (`open` as a list of `{tag: {attr: value}}`, `close` deduplicated, in the current order), because `feature/secondary-contexts` (PR #79) builds on it.
+- **Character contexts:**
+  - Take the width and unit of each side from `concordance_params.context[corpus]` (one value for both sides, or separate left and right values, which may have different units). Recognize the character units as CQP does, case-insensitively.
+  - Left side: drop the first token of the left context, as it is normally partial. Keep it only if the left context starts with padding spaces and the number of tokens after the padding equals the match position (the cpos in the line header), i.e. the context reaches the start of the corpus.
+  - Right side: if the right context is exactly N characters, drop its last token, as it may be partial; if it is shorter, it reaches the end of the corpus, so keep all tokens.
+  - A dropped token may have carried structure tags, which are lost with it; a character context is approximate anyway.
+  - The alternative would be to reject character units in the context parameters. It would be simpler, but it changes the API, so it is SB’s decision; the plan supports them, which takes about 20 lines.
 - **`query_parse_lines`** (`concordance.py:1617–1700`):
   - Pass the line instead of `line.split()`.
   - Recognize `(no alignment found)` by comparing the whole remainder.
   - Keep skipping a row that still fails, but log a warning, as a failure now means a bug or a corpus with control characters.
   - Skip the aligned lines of a skipped base row (separate commit).
 - **Unchanged:** `_parse_line_header`. `/concordance/sample`, free-order queries and the dependency-relation sentences (`dependency_relations.py:2329`) go through the same code, so they are covered.
-- **Minimum CWB version** (README:46, now 3.4.12): raise it to 3.4.25, the version that added `StructureDelimiter`; 3.5.0 is the first stable release that has all three options.
+- **Minimum CWB version** (README:46, now 3.4.12): raise it to 3.4.25, the version that added `StructureDelimiter`; 3.5.0 is the first stable release that has all three options. **Decided:** SB (Martin Hammarstedt in #80, 2026-12-17) agrees to raise the minimum, and the old parser is not kept.
   - An older CQP presumably fails on the unknown option. Not tested, as no older CQP is installed here.
   - The alternative is to keep the current parser for an older CWB. That needs about 20–30 lines of new code: a CQP version check at startup, as the `set` commands are written before CQP runs, a condition on the `set` commands, and the choice of parser. The real cost is keeping the roughly 110 lines of the current heuristics and testing both paths. The old path can be tested with a current CQP, which prints the old format when the options are not set.
-  - Recommendation: require 3.4.25 and ask SB in the PR whether they want the old parser kept.
+  - Recommendation (before SB’s answer): require 3.4.25 and ask SB in the PR whether they want the old parser kept.
 - **Not in this branch:** the `<line 1>` limitation. The new parser would make it easy to fix, but it needs a decision on the output shape for a structure without attribute names. Separate follow-up.
 
 ## Tests
@@ -133,6 +149,7 @@ What remains ambiguous:
   - aligned rows and `(no alignment found)`;
   - free-order deduplication.
 - **New tests:** each row of the Problem table, plus the aligned case; cpos 0, where the left context is empty.
+- **Character contexts:** several widths (0, cuts inside a value, a structure tag and a separator); separate left and right contexts with different units; a match near the start of the corpus (padding) and near the end (short right context); non-ASCII characters, to check that widths count characters.
 - **Unit tests** of the parsing helpers with fixed CQP output strings, so that the format details are visible without a corpus.
 - **Match delimiters:** corpus words `---:::` and `:::---` with only `word` shown.
 - **Other separator values:** one functional test with the constants monkeypatched to multi-character values, so that the code keeps working if someone changes them.
@@ -145,6 +162,7 @@ What remains ambiguous:
 3. Skip the aligned lines of a skipped KWIC row.
 4. Use STX and ETX as the KWIC match delimiters, with a test for corpus words equal to the old delimiters. This does not need the newer CWB, as `LeftKWICDelim` and `RightKWICDelim` are old options.
 5. Use CQP’s separator options to parse KWIC rows: constants, CQP command, parsers, tests for the special characters, the minimum CWB version in the README, and a CHANGELOG entry under “Unreleased”.
+6. Handle character contexts: find the `PrintStructures` prefix by the left context width and drop the partial edge tokens, with tests.
 
 Commits 1–2 could be a `test/` PR of their own, if SB prefers smaller PRs.
 
