@@ -8,6 +8,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16, from the code of `
 |---|---|---|---|
 | 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; SB issue [#80](https://github.com/spraakbanken/korp-backend/issues/80) opened 2026-12-17, approach accepted by SB; not started |
 | 2 | [Structural attributes for aligned regions in parallel corpora](Kielipankki-Korp-backend-aligned-structs) | `feature/aligned-structs` | planned 2026-12-17; not started |
+| 3 | [Several aligned corpora per hit in parallel corpora](Kielipankki-Korp-backend-multiple-aligned) | `feature/multiple-aligned` | planned 2026-12-17; not started; to be done before item 2 |
 
 
 ## 1. Unambiguous KWIC output with CQP’s separator options (`fix/kwic-separators`)
@@ -29,4 +30,15 @@ Plan: [Kielipankki Korp backend: structural attributes for aligned regions in pa
 - **Fix:** after `cat`, translate the current page of hits to the aligned corpus with CQP’s `from … to` (CQP 3.4.9+), after filtering out unaligned hits with an alignment-constraint subquery, and `tabulate` each attribute in `struct_attributes`, one command per attribute. The values are matched to the rows by the match start position and returned in a new field `aligned_structs`.
 - **Requires:** CWB 3.4.15 or newer for correct values in sorted results (`cut` following the sort order); with older versions some values are missing but none are wrong.
 - **Frontend:** `frontend-vue` must show `aligned_structs` for the linked row, and keep the `structs` of aligned tokens.
-- **Order:** after `fix/kwic-separators`, which changes the same functions and adds aligned test corpora.
+- **Order:** after `fix/kwic-separators`, which changes the same functions and adds aligned test corpora, and after `feature/multiple-aligned` (item 3), so that the commands are repeated for each aligned corpus from the start.
+
+
+## 3. Several aligned corpora per hit in parallel corpora (`feature/multiple-aligned`)
+
+Plan: [Kielipankki Korp backend: several aligned corpora per hit in parallel corpora](Kielipankki-Korp-backend-multiple-aligned). Jira: none yet. SB issue: none yet.
+
+- **Problem:** a `corpora` entry is a pair `BASE|ALIGNED`, so a KWIC row has only one aligned region. Showing a hit in several languages takes several pairs, each a separate search that keeps only its own `:LINKED_CORPUS:` clause, and the same base hit appears once per pair. Parts after the second in an entry are silently ignored.
+- **Fix:** let an entry name several aligned corpora, `BASE|AL1|AL2|…`, as in the CQP EuroParl demo. `query_corpus` activates each aligned corpus with `show` and appends the clause of each; the clauses combine as AND, and aligned corpora without a clause are only shown. The response shape is unchanged, as `aligned` is already keyed by aligned corpus id; it is ordered as in the entry.
+- **Requires:** nothing new from CWB; CQP has always printed all aligned corpora activated with `show`.
+- **Frontend:** `frontend-vue` must send one entry per main corpus instead of one pair per language, show one linked row per aligned corpus, and possibly offer display-only languages.
+- **Order:** after `fix/kwic-separators` (aligned test corpora) and before `feature/aligned-structs` (item 2).

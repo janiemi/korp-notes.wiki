@@ -70,6 +70,8 @@ How each step handles the details above:
 
 The cost is one subquery, one translation and a few `tabulate` commands over at most one page of hits, in the same CQP process.
 
+**Several aligned corpora per entry** ([multiple-aligned](Kielipankki-Korp-backend-multiple-aligned), `BASE|AL1|AL2`): repeat the block from `KorpPage;` on for each aligned corpus, with names numbered per corpus (`KorpPageAl1`, `KorpAligned1`, …). `KorpPage;` must be reactivated before each subquery. Tested with CWB 3.5.1 on 2026-12-17 on a sorted page with two targets: each target got the values of its own beads, and a hit unaligned in only one target was dropped only for that target. The cost is then multiplied by the number of aligned corpora.
+
 ### Python
 
 In `korp/api/routers/concordance.py`:
@@ -91,7 +93,7 @@ In `korp/api/routers/concordance.py`:
 
 - **A match spanning several beads:** the values come from the bead of the match start, while `cat` shows all the beads from start to end. Translating the match end too (`set … match matchend`) would be possible, but not worth it for a rare case.
 - **A 1:2 bead** (one base sentence, two aligned sentences): the value of the first aligned sentence, consistent with `PrintStructures` for the base row.
-- **Several aligned corpora per row:** each `BASE|ALIGNED` pair is a separate query, so each row has one aligned corpus; the field is still keyed by corpus id, like `aligned`.
+- **Several aligned corpora per row:** with `BASE|ALIGNED` pairs, each row has one aligned corpus. [Multiple-aligned](Kielipankki-Korp-backend-multiple-aligned) allows several per entry; the field is keyed by corpus id, like `aligned`, so it needs no change, only the loop described above.
 
 ## Frontend
 
@@ -99,7 +101,7 @@ In `korp/api/routers/concordance.py`:
 - The linked row gets no `structs`: set them from `aligned_structs`.
 - The aligned tokens drop their `structs` (`omit(token, "structs")`), so the tags of `show`n structural attributes in aligned lines are lost too; convert them as for the base row.
 - The sidebar must show the structural attributes of a linked row.
-- `row.aligned` is read only for its first entry; with one aligned corpus per row this is enough.
+- `row.aligned` is read only for its first entry; with one aligned corpus per row this is enough, but [multiple-aligned](Kielipankki-Korp-backend-multiple-aligned#frontend) needs one linked row per entry.
 
 ## Tests
 
@@ -133,6 +135,7 @@ A scratch pair (`SRC` aligned to `TGT`: 1:1, 2:1, unaligned and 1:1 beads) was u
 
 - Independent of the plugin work.
 - `fix/kwic-separators` changes `query_corpus` and `query_parse_lines` too, and both need aligned test corpora: do this branch after it, or expect conflicts in those places. PR #79 (`feature/secondary-contexts`) changes the same file.
+- Do this branch after `feature/multiple-aligned`, which changes the handling of aligned corpora in `query_corpus`, so that the commands are written with the loop over aligned corpora from the start.
 - On the Flask `future` branch (Korp 8.2) the same code is in `korp/views/query.py` (`query_corpus` and `query_parse_lines`), with `show_struct` as the parameter name; a backport is straightforward if KP needs this before Korp 9.
 
 ## For SB (the PR description)
