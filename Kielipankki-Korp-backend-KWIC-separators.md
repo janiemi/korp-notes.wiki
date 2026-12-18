@@ -69,13 +69,15 @@ Observed with CQP 3.5.1 (TS, AS and SD stand for the three separators):
 - With `LeftKWICDelim` set to the left delimiter + TS and `RightKWICDelim` to TS + the right delimiter, the match delimiters are tokens of their own, as now with the spaces.
 - `PrintStructures` values are printed in the order of the `set PrintStructures` list.
 
-Character contexts (e.g. `default_context=20 chars`; Korp passes the unit to CQP, which accepts `char`, `chars`, `character` and `characters`) differ. Pointed out by Martin Hammarstedt in SB issue #80 and checked on 2026-12-17:
+Character contexts (e.g. `default_context=20 chars`; Korp passes the unit to CQP, which accepts `char`, `chars`, `character` and `characters`) differ. Pointed out by Martin Hammarstedt in SB issue #80 and checked on 2026-12-17. They are now rejected (see Design), so this is background only:
 - The left context follows the `PrintStructures` prefix (or `<cpos>: `) directly, with no TS, unless it is empty.
 - The left context is always exactly N characters (code points, as Python’s `len` counts them), separators and tags included. CQP cuts it at an arbitrary character, even in the middle of a value or a structure tag (`id s2>`SD`and/or`AS`and/or`). Near the start of the corpus, CQP pads it on the left with spaces to N characters.
 - The right context, after the right delimiter and TS, is also exactly N characters and cut at its end (`here`AS, SD`</sent`), except that it is shorter, without padding, when it reaches the end of the corpus.
 - Aligned lines are not affected: CQP prints the whole aligned region.
 - No frontend or corpus config of KP or SB uses character contexts (all use `1 sentence`, `1 paragraph` or `1 link`), so they come only from direct API use.
 - The current backend already handles them badly, also with ordinary values: edge fragments become tokens (`pha`/`alpha` from a cut `Alpha`, `./.<`/`sent` from a cut `</sentence_id>`), and rows are dropped (with `20 chars`, none of the 4 hits of a test query got a row).
+- CQP also gives 25 characters of context, silently, when the context unit is neither words nor a structural or alignment attribute of the corpus, such as `1 paragraph` for a corpus without `paragraph` (`verify_context_descriptor` in `cqp/context_descriptor.c`; checked 2026-12-17). This cannot be rejected in the parameters, as it depends on the corpus (see Design).
+- A parser for character contexts was implemented on 2026-12-17 (about 100 lines of code: the prefix found by the left context width, partial edge tokens dropped, padding recognized by comparing the token count with the match position) before SB decided to reject them.
 
 A value containing `-->corpus:` is harmless: the header is recognized only at the start of an output line, and a value cannot contain a newline. A proof-of-concept parser parsed all base and aligned rows of the test corpora correctly.
 
@@ -83,7 +85,6 @@ What remains ambiguous:
 - A `PrintStructures` value containing `><` followed by the name of the next printed attribute and a space.
 - An aligned region of one token whose word is exactly `(no alignment found)`, when only `word` is shown and no structure tag is printed; the current format has the same ambiguity.
 - Values containing the separator characters themselves, possible only in a corpus encoded without `-C`.
-- In a character context, a left edge cut right after a space in a value looks like padding; the fragment is then kept only if the token count also happens to equal the match position (see Design).
 
 ## Design
 
@@ -104,8 +105,7 @@ What remains ambiguous:
   - Add `set AttributeSeparator '…'; set TokenSeparator '…'; set StructureDelimiter '…';`.
   - Put `TOKEN_SEPARATOR` into the KWIC delimiters instead of the spaces (`LEFT_DELIM + TOKEN_SEPARATOR`, `TOKEN_SEPARATOR + RIGHT_DELIM`), so that they stay tokens of their own.
 - **`PrintStructures`** (`_parse_line_structs`, `concordance.py:1470–1506`):
-  - In word and structure contexts, the prefix ends at the first `": " + TOKEN_SEPARATOR`.
-  - In a character context, the left context is the last N characters before `TOKEN_SEPARATOR + LEFT_DELIM`, so the prefix is everything before them (ending in `": "`).
+  - The prefix ends at the first `": " + TOKEN_SEPARATOR` (character contexts, where it would not, are rejected).
   - Split it with a regular expression built from the names actually printed, in the order of `set PrintStructures`. That is `struct_attributes` restricted to the corpus’s structural attributes, so it needs an ordered list instead of the set `ls_attrs`.
   - A value-less `<name>` gives `None`, as now.
   - The `><` heuristic goes away.
@@ -117,12 +117,18 @@ What remains ambiguous:
   - The state for structure values split across words goes away, so `_TokenParseState` shrinks or disappears.
   - The result keeps the current `structs` shape exactly (`open` as a list of `{tag: {attr: value}}`, `close` deduplicated, in the current order), as the API returns it. Since `feature/secondary-contexts` (PR #79, amended 2026-12-17), `_parse_tokens` also gets `limit_s_attrs` and returns the boundaries of those structures separately, under their exact names (`_LimitBoundaries`); the new parser must keep that.
   - Keeping the `structs` shape exactly also keeps the structure names cut at the first underscore (`split("_", 1)` and `split("_")[0]`; see “Upstream issues found” in the current-state page). The new parser could fix this if it got the corpus’s structural attributes and which of them have values (`-V` in `show cd`); otherwise it is a separate follow-up, like the `<line 1>` limitation.
-- **Character contexts:**
-  - Take the width and unit of each side from `concordance_params.context[corpus]` (one value for both sides, or separate left and right values, which may have different units). Recognize the character units as CQP does, case-insensitively.
-  - Left side: drop the first token of the left context, as it is normally partial. Keep it only if the left context starts with padding spaces and the number of tokens after the padding equals the match position (the cpos in the line header), i.e. the context reaches the start of the corpus.
-  - Right side: if the right context is exactly N characters, drop its last token, as it may be partial; if it is shorter, it reaches the end of the corpus, so keep all tokens.
-  - A dropped token may have carried structure tags, which are lost with it; a character context is approximate anyway.
-  - The alternative would be to reject character units in the context parameters. It would be simpler, but it changes the API, so it is SB’s decision; the plan supports them, which takes about 20 lines.
+- **Character contexts: rejected.** **Decided:** SB (Martin Hammarstedt in #80, 2026-12-17) rejects them in all context parameters, and wants the rejection as a separate commit in PR #79 (2026-12-18).
+  - `split_context` returns a 422 “Character-based contexts are not supported” for a part in characters, in single and combined values. This replaces PR #79’s “Character context cannot be combined”.
+  - Committed locally on `feature/secondary-contexts` on 2026-12-18 as `a040a00` (“Reject contexts in characters”), with a Removed entry in the CHANGELOG; not pushed yet.
+- **Missing context units: per-corpus fallback.** **Decided:** SB (Martin Hammarstedt in #80, 2026-12-18) suggested it, instead of a 422, which would fail the whole multi-corpus search, or leaving the rows out, which would confuse users. CQP gives 25 characters of context for a unit that the corpus lacks (see above), which the new parser cannot parse, so it would skip the rows with a warning.
+  - In `query_and_parse`, after `query_corpus`, check the CQP context of each side (`concordance_params.context[corpus]`) against the corpus attributes that `query_corpus` already reads with `show cd`. Skip the check with `no_results`.
+  - Available units: `word`/`words` and the structural and alignment attributes of the (base) corpus, as in CQP.
+  - Only the part given to CQP needs checking: since PR #79, `query_parse_lines` ignores limits whose unit the corpus lacks, and a missing CQP unit means that the value has no part in words, as `split_context` would have chosen it.
+  - Fallback for a side: the first limit of that side whose unit the corpus has becomes the CQP context and is removed from the limits, so `1 paragraph/1 sentence` becomes `1 sentence` without `paragraph`. With none left, `10 words`.
+  - Rerun `query_corpus` with a per-corpus copy of the parameters (`dataclasses.replace` with new `context` and `context_limits` entries), as the parameters object is shared by the parallel per-corpus workers. With caching, the rerun reads the saved match positions; without it, the query runs twice, but only for a misconfigured corpus. `run_cqp` returns the whole output at once, so the first run leaves no CQP process behind.
+  - Log a warning with the corpus and the missing unit, so that administrators notice the configuration error.
+  - Update the texts from PR #79 that say CQP returns 25 characters of context: the `DefaultContextParam` description in `korp/api/params.py`, the `/concordance` description and the `context` section of the README. A Fixed entry in the CHANGELOG.
+  - Rejected alternative: checking the units before the query against the cached attributes of `/corpus_info` (`info.get_corpus_info`), which would add a lookup to every request.
 - **`query_parse_lines`** (`concordance.py:1617–1700`):
   - Pass the line instead of `line.split()`.
   - Recognize `(no alignment found)` by comparing the whole remainder.
@@ -150,7 +156,8 @@ What remains ambiguous:
   - aligned rows and `(no alignment found)`;
   - free-order deduplication.
 - **New tests:** each row of the Problem table, plus the aligned case; cpos 0, where the left context is empty.
-- **Character contexts:** several widths (0, cuts inside a value, a structure tag and a separator); separate left and right contexts with different units; a match near the start of the corpus (padding) and near the end (short right context); non-ASCII characters, to check that widths count characters.
+- **Character contexts** (in PR #79): a 422 for a single value and for a part of a combined value, in each context parameter.
+- **Missing context units:** a single missing unit (`1 nosuch` gives `10 words`); a combined value (`1 nosuch/1 sentence` gives `1 sentence`); a missing unit on one side only; two corpora of which only one has the structure; the rerun with a cached query.
 - **Unit tests** of the parsing helpers with fixed CQP output strings, so that the format details are visible without a corpus.
 - **Match delimiters:** corpus words `---:::` and `:::---` with only `word` shown.
 - **Other separator values:** one functional test with the constants monkeypatched to multi-character values, so that the code keeps working if someone changes them.
@@ -158,19 +165,22 @@ What remains ambiguous:
 
 ## Proposed commit series
 
-1. Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`).
-2. Add tests pinning the current KWIC parsing (test corpora and tests for ordinary values).
-3. Skip the aligned lines of a skipped KWIC row.
-4. Use STX and ETX as the KWIC match delimiters, with a test for corpus words equal to the old delimiters. This does not need the newer CWB, as `LeftKWICDelim` and `RightKWICDelim` are old options.
-5. Use CQP’s separator options to parse KWIC rows: constants, CQP command, parsers, tests for the special characters, the minimum CWB version in the README, and a CHANGELOG entry under “Unreleased”.
-6. Handle character contexts: find the `PrintStructures` prefix by the left context width and drop the partial edge tokens, with tests.
+Updated on 2026-12-18 after SB’s decisions. Commits 1–5 and 7–8 were implemented on 2026-12-17 (not committed yet; commit 1 was found to be needed during the implementation), and commit 6 is new:
 
-Commits 1–2 could be a `test/` PR of their own, if SB prefers smaller PRs.
+1. Re-encode an outdated cached test corpus from scratch, as `cwb-makeall` keeps the stale index files of the old data (an existing bug in `tests/corpusutils.py`).
+2. Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`).
+3. Add tests pinning the current KWIC parsing (test corpora and tests for ordinary values).
+4. Skip the aligned lines of a skipped KWIC row.
+5. Use STX and ETX as the KWIC match delimiters, with a test for corpus words equal to the old delimiters. This does not need the newer CWB, as `LeftKWICDelim` and `RightKWICDelim` are old options.
+6. Fall back to an available context unit per corpus (see Design), before the new parser, so that no commit of the series leaves rows out.
+7. Use CQP’s separator options to parse KWIC rows: constants, CQP command, parsers, tests for the special characters, the minimum CWB version in the README, and a CHANGELOG entry under “Unreleased”.
+
+The rejection of character contexts is a commit in PR #79 instead (see Design), and the former commit for handling them was dropped. Commits 1–3 could be a `test/` PR of their own, if SB prefers smaller PRs.
 
 ## Order and dependencies
 
 - Independent of the plugin work, so it can go into KP’s interim deployment (`kp/deploy`) before the hooks exist.
-- PR #79 (`feature/secondary-contexts`) changes `query_corpus`, `concordance.py` after `_parse_tokens`, and `tests/functional/test_concordance.py`. Start the branch after PR #79 is merged, or expect conflicts in those places.
+- PR #79 (`feature/secondary-contexts`) changes `query_corpus`, `concordance.py` after `_parse_tokens`, and `tests/functional/test_concordance.py`. The branch is built on `feature/secondary-contexts` (worktree `backend-wt/kwic-separators`), as SB implied that PR #79 will be merged, after which a rebase onto `dev` should be trivial. It needs the rejection commit of PR #79: rebuild the branch on it after it has been reviewed.
 
 ## For SB (the PR description)
 
