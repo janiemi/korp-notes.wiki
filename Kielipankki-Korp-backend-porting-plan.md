@@ -11,7 +11,7 @@ The work is tracked in Kielipankki's Jira (not visible to SB) under the epics [K
 KP's backend branches (`future`, `dev-v8.2`, `master`) are Flask-based; SB's `dev` (local `sb-dev`, tip `212ba62`) moved to FastAPI in Feb 2026, so merging is no longer possible (decision in [Kielipankki Korp backend: current state](Kielipankki-Korp-backend-current-state)). KP features are therefore re-implemented on `sb-dev`, one feature branch per feature (group), each proposed to SB as a PR. The largest item is the plugin facility: SB already lets plugins add endpoints (module-level `APIRouter`s), one `AUTHORIZER_CLASS`, query translators (`QUERY_TRANSLATOR_FACTORY`, since `c15a70a`) and app setup code (`setup(app)`, since `c5ee7e2`) (`korp/app.py:501–548` at `4ffc617`), but has no hooks, so KP's behaviour-modifying plugins (charcoder, contenthider, logger) cannot be ported. Tests come before code changes where the code to be modified lacks them.
 
 Decisions (Jyrki Niemi, 2026-10-26–27):
-- **Plugin hooks:** an object-oriented `Hooks` class (option A), modelled on `Authorizer`. Rejected: plugin-provided ASGI middleware only (fragile, double JSON parsing, hard with NDJSON streaming, contenthider easy to bypass) and a named-hook registry close to `korp.pluginlib` (untyped, global state, unlikely to be accepted by SB).
+- **Plugin hooks:** an object-oriented `Hooks` class (option A), modelled on `Authorizer`. Rejected: plugin-provided ASGI middleware only (fragile, double JSON parsing, hard with NDJSON streaming, contenthider easy to bypass) and a named-hook registry close to `korp.pluginlib` (untyped, global state, unlikely to be accepted by SB). SB accepted the design on 2026-12-17 (see branch 0).
 - **Plugin discovery** (revised 2026-12-10): module-level names, as in SB's loader, which already reads `AUTHORIZER_CLASS`, `QUERY_TRANSLATOR_FACTORY` (`c15a70a`, merged 2026-11-18) and `setup(app)` (`c5ee7e2`, 2026-11-04) from each plugin module.
   - Hooks: `HOOKS_FACTORY`, called like `QUERY_TRANSLATOR_FACTORY` with a copy of the plugin's `PLUGINS_CONFIG` entry and returning a `Hooks` instance; usually the `Hooks` subclass itself.
   - `/info` listing: a module-level `PLUGIN_INFO` dict with `version` and `description` (KP's `korp.pluginlib` plugins already have one).
@@ -83,7 +83,7 @@ Two principles:
 | 1 | Step 0 (SB issue) and branch 1 `test/cwb-tests` | The issue needs SB's turnaround time. Branch 1 is small, quick to review and needed by 2. |
 | 2 | Branch 2 `feature/report-undefined-corpora`, and branch 10 `feature/cqp-tmpdir` alongside it | Branch 2 is high priority, independent of plugins and small to medium. Branch 10 is tiny and independent. |
 | 3 | Plugins repo: P2, then `feature/packaging`, `test/fastapi-plugin-tests` and `feature/lemgramcompleter` | lemgramcompleter needs only SB's existing router support, so it tests the packaging, the test setup and the endpoint path before the hooks exist. |
-| 4 | Branches 3, 4, 8: `test/plugin-tests`, `feature/plugin-hooks`, `feature/info-plugins` | The largest item, and it blocks the behaviour-modifying plugins. Start once SB has commented on the issue. |
+| 4 | Branches 3, 4, 8: `test/plugin-tests`, `feature/plugin-hooks`, `feature/info-plugins` | The largest item, and it blocks the behaviour-modifying plugins. SB accepted the design on 2026-12-17, so the work can start. |
 | 5 | `contenthider` and `charcoder` ports, developed against the unmerged branch 4 (via `kp/deploy`) | contenthider protects hidden content and charcoder makes queries with special characters work, so both block deployment. charcoder is the simplest hooks plugin, a first check of the API. |
 | 6 | Branch 6 `feature/secondary-contexts` | The 9 ScotsCorr corpora use it. Can run in parallel with 4–5 while reviews are pending. |
 | 7 | `logger` port | Production needs logging; test deployments do not. |
@@ -106,6 +106,14 @@ Draft an issue for SB covering:
 Adjust the design if SB objects before branch 4 is written.
 
 Posted as [spraakbanken/korp-backend#66](https://github.com/spraakbanken/korp-backend/issues/66) on 2026-10-28. Amended on 2026-12-10, before any SB comment, for SB's later plugin changes: `HOOKS_FACTORY` and `PLUGIN_INFO` instead of `Plugin` arguments, the CQP hooks in `_run_cqp_process`, why `setup(app)` middleware is not enough, and the interaction with query translation (new questions 4 and 5).
+
+**SB's answers** (Martin Hammarstedt, 2026-12-17):
+- Question 1 (acceptance): the proposal looks good, and a PR implementing it is welcome.
+- Questions 2 and 3 (PRs): first a tests-only PR for the affected code (branch 3), then a PR implementing the hooks (branch 4). The `/info` listing is welcome, but in a separate PR (branch 8).
+- Question 4 (async): synchronous hooks are fine for the first version. The documentation must say which callbacks run on the event loop and which in worker threads; callbacks on the event loop must be quick and must not block. If a plugin later needs to await something during request handling, async support can be added to that hook.
+- Question 5 (translated queries): can be left out for now (option (a) in branch 4).
+
+On the public concordance entry point (branch 5), he wrote that it is a good idea, and that putting content hiding there would let the regular endpoint and the KWIC download plugin share the same filtering logic, since a download endpoint that returns a `Response` directly bypasses the result filtering in `api_handler`.
 
 ### 1. `test/cwb-tests`: regression tests for `CWB.run_cqp` (small PR)
 
@@ -152,7 +160,7 @@ Implemented 2026-11-02; reviewed with `/review-changes` and rebased onto `upstre
 
 ### 3. `test/plugin-tests`: regression tests for code the plugin work touches (tests only, mergeable on its own)
 
-Jira: [KP-12253](https://jira.eduuni.fi/browse/KP-12253).
+Jira: [KP-12253](https://jira.eduuni.fi/browse/KP-12253). SB asked for this as a PR of its own, before the hooks PR (2026-12-17).
 
 **Plugin loading** in `korp/app.py` (L501–548 at `4ffc617`), with fake modules via `monkeypatch.setitem(sys.modules, …)`. SB has no tests for the loader, `setup()` or translator registration (checked 2026-12-10).
 - routers are included after the core routes;
@@ -194,6 +202,11 @@ Jira: [KP-12254](https://jira.eduuni.fi/browse/KP-12254).
 
 A `None` return leaves the value unchanged.
 
+**Where the callbacks run**, to be documented in the `Hooks` docstrings and the README, as SB asked (2026-12-17). Callbacks on the event loop must be quick and must not block (no file, network or subprocess I/O). Checked on `sb-dev` `368cef1`:
+- The request-level callbacks (`applies_to`, `on_request`, `filter_request`, `on_error`, `on_response`) run on the event loop.
+- `filter_result` runs where the fragments are consumed: on the event loop for `dict` results and async generators (all core routes are async), and in a worker thread for sync generators (possible in plugin routes).
+- The CQP hooks usually run in worker threads (`anyio.to_thread.run_sync` in `/concordance`, `/frequencies` and others, possibly several in parallel). However, `/info` (`show corpora;`) and `info.get_corpus_info` (used by `/corpora/info`, `/frequencies` and the dependency-relation routes) call `run_cqp` directly in async code, so there the CQP hooks run on the event loop. The documentation should therefore say that the CQP hooks may run in either. Moving those two `run_cqp` calls to a worker thread would be a separate upstream fix (see “Upstream issues found” in the current-state page).
+
 Supporting parts of `korp/hooks.py`:
 - `@dataclass HookContext` with `request`, `ctx`, `route` (the route template), `method`, `started`, `request_model` and the active `hooks` tuple. `state(owner) -> SimpleNamespace` holds per-request plugin state and replaces the `id(request)`-keyed dicts; `elapsed()` gives the elapsed time.
 - A contextvar with `current() -> HookContext | None`, which also reaches CQP worker threads.
@@ -228,11 +241,11 @@ Supporting parts of `korp/hooks.py`:
 - Without a hook context, no hooks run.
 - `run_cwb_scan` stays unhooked.
 
-**Query translation** (open choice, question 5 of SB issue #66). Since `c15a70a`, `query` with `query_language` is translated into CQP inside the routes (`query_translation.resolve_search_request`, in `/concordance`, `/concordance/sample`, `/frequencies` and `/frequencies/time`), after `begin()` has run `filter_request`. A request filter thus sees the untranslated query and `cqp_query=None`.
+**Query translation** (question 5 of SB issue #66; decided 2026-12-17: option (a)). Since `c15a70a`, `query` with `query_language` is translated into CQP inside the routes (`query_translation.resolve_search_request`, in `/concordance`, `/concordance/sample`, `/frequencies` and `/frequencies/time`), after `begin()` has run `filter_request`. A request filter thus sees the untranslated query and `cqp_query=None`.
 - Options: (a) accept that request filters do not see translated CQP; (b) a hook on the final CQP of each query stage, in `resolve_search_request` or `cqp.make_cqp`.
 - `filter_cqp_input` is no substitute for charcoder, because the command has other quoted strings (`set PrintStructures '...'`).
-- Recommendation: (a) for now, since KP uses no translators; add (b) if SB asks for it or KP adopts a translator.
-- Also asked in the issue (question 4): async request-level hooks, like `QueryTranslator.translate`. The plan keeps them synchronous unless SB prefers otherwise.
+- Decision: (a), as recommended and agreed by SB (2026-12-17), since KP uses no translators; add (b) later if KP adopts a translator or someone else needs it.
+- Async hooks (question 4): the hooks stay synchronous, as SB agreed (2026-12-17); async support can be added later to a hook that needs it.
 
 **Sample and docs:**
 - `plugins/example_hooks.py` as a sample (`HOOKS_FACTORY` and `PLUGIN_INFO`), with a unit test like `tests/unit/test_example_auth_plugin.py`.
@@ -260,7 +273,11 @@ Jira: [KP-12255](https://jira.eduuni.fi/browse/KP-12255).
   - `applies_to`, `filter_request`, `filter_result` and the CQP hooks apply to the internal call.
   - So contenthider also masks downloads, unlike KP's old `internal=True` bypass.
 - Tests: merging, skipped progress events, and the target route's filters being applied.
-- Needed by kwicdownload only. It can be merged into branch 4 if SB prefers one PR.
+- Needed by kwicdownload only. SB asked for separate PRs (2026-12-17), so it stays a PR of its own after branch 4.
+
+**SB's remark (2026-12-17):** Martin Hammarstedt welcomed the public entry point and suggested putting content hiding there, so that the regular endpoint and the KWIC download plugin share the same filtering logic; a download endpoint returning a `Response` bypasses `api_handler`'s result filtering. To settle when this branch is planned:
+- whether the entry point itself applies the hooks (`filter_request`, `filter_result`), instead of a separate `call_internal` wrapper as above;
+- if it does, how `/concordance` avoids filtering its fragments twice, once in the entry point and once in `api_handler`'s `wrap_fragments`.
 
 ### 6. `feature/secondary-contexts` (source: `master` `c0819f4`, `8806c20`, `27524bc`)
 
@@ -310,7 +327,7 @@ Implemented 2026-12-10 on `sb-dev` `4ffc617` and reviewed with `/review-changes`
 
 ### 8. `feature/info-plugins`: list loaded plugins in `/info` (after 4; small)
 
-Jira: [KP-12256](https://jira.eduuni.fi/browse/KP-12256).
+Jira: [KP-12256](https://jira.eduuni.fi/browse/KP-12256). SB welcomed the listing as a PR separate from the hooks (2026-12-17).
 
 - `Settings.INFO_SHOW_PLUGINS: Literal["none", "names", "info"] = "names"`. With `names`, the items are the module names in `PLUGINS`. With `info`, each item is `{name, version, description}`: the module name, and `version` and `description` from the module's `PLUGIN_INFO` dict (`None` if missing). KP's old `korp.pluginlib` plugins have `PLUGIN_INFO` with `name`, `version` and `date`; the ports keep `version` and add `description`.
 - `InfoResponse` (`korp/api/routers/info.py:38`, `extra="forbid"`) gets `plugins: list[str] | list[PluginInfo] | None`, documented in OpenAPI.
@@ -484,18 +501,19 @@ Each plugin gets its own `feature/<plugin>` branch off `dev`, with tests and an 
    - The endpoint name follows SB's style (e.g. `/lemgram-complete`).
    - frontend-vue uses Karp, so the endpoint is only useful once the frontend gets an adapter.
 2. **`charcoder`** ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)):
-   - `filter_request` applies to all fields whose name contains `cqp`. Translated queries (`query` with `query_language`) are not encoded unless branch 4 gets a hook on the final CQP (see Query translation in branch 4).
+   - `filter_request` applies to all fields whose name contains `cqp`. Translated queries (`query` with `query_language`) are not encoded, as branch 4 has no hook on the final CQP (agreed with SB on 2026-12-17; see Query translation in branch 4).
    - `filter_result` decodes a copy recursively, keys included; cached fragments are never mutated.
    - In the longer run, `charcoder` may become unnecessary: with CQP's separator options, the core parses KWIC rows with a space, `/`, `<` or `>` in values correctly, so new corpora would not need the special-character encoding (except possibly `|`). The port is still needed for the existing corpora. See [Kielipankki Korp backend: unambiguous KWIC output with CQP's separator options](Kielipankki-Korp-backend-KWIC-separators).
 3. **`contenthider`** ([KP-12265](https://jira.eduuni.fi/browse/KP-12265)):
    - `applies_to` the concordance routes and the dependency-relation sentence routes.
    - `filter_request` adds the hidden structures to `struct_attributes`.
-   - `filter_result` is rewritten for sb-dev's KWIC shape (the `matches` list, `aligned`, token `structs`). It also masks the values in `structs.open`, which the old plugin leaked.
+   - `filter_result` is rewritten for sb-dev's KWIC shape (the `matches` list, `aligned`, token `structs`). It also masks the values in `structs.open`, which the old plugin leaked. It runs on the event loop (see Where the callbacks run in branch 4), so it should stay a quick in-memory pass over the rows.
+   - Downloads: see SB's remark in branch 5 on sharing the filtering with kwicdownload.
 4. **`logger`** ([KP-12266](https://jira.eduuni.fi/browse/KP-12266)):
    - Hook methods: `on_request`, `on_response`, `on_error`, `filter_result` (for hits) and the CQP hooks. CQP time comes from `elapsed` and is summed under a lock, because CQP runs per corpus in parallel.
    - SQL is logged via `before/after_cursor_execute` listeners registered in the plugin's `lifespan`.
    - The `loginfo` parameter becomes a header (e.g. `X-Korp-Loginfo`), because SB rejects unknown parameters.
-   - File and syslog handlers are set up in the `lifespan`.
+   - File and syslog handlers are set up in the `lifespan`. Because `on_request`, `on_response` and `on_error` run on the event loop, where blocking calls are to be avoided (SB, 2026-12-17), the handlers should sit behind a `logging.handlers.QueueHandler` with a `QueueListener` thread started and stopped in the `lifespan` (recommendation).
    - A `logging.Filter` adds request data from `hooks.current()`, so other plugins (and SB's own messages) can log through it.
 5. **`kwicdownload`** ([KP-12267](https://jira.eduuni.fi/browse/KP-12267)):
    - An `@api_handler(cache_headers=False)` route returning `Response(content, media_type=…, headers={"Content-Disposition": …})`.
