@@ -4,7 +4,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-17, from the code of `
 
 **This page covers the Korp backend only.** It is the plan for item 4 of [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features), the branch `fix/token-distribution-early-years`. The conventions of the [porting plan](Kielipankki-Korp-backend-porting-plan) for branches, commits, code style and checks apply. Line numbers refer to `sb-dev` at `368cef1` (2026-12-15) and go stale as `sb-dev` moves.
 
-Jira: none yet. SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81) (opened 2026-12-18, from this plan; offers a PR next year).
+Jira: [KP-12458](https://jira.eduuni.fi/browse/KP-12458). SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81) (opened 2026-12-18, from this plan; offers a PR next year).
 
 Scope (decided 2026-12-17): **SB `dev` only**, as a `fix/` branch for an SB PR. Korp 8.0 (`master`, KP production) and 8.2 (`future`, `dev-v8.2`) have the same bugs but are left as they are.
 

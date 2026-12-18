@@ -47,7 +47,7 @@ Plan: [Kielipankki Korp backend: several aligned corpora per hit in parallel cor
 
 ## 4. Dates before the year 100 in `/token-distribution` (`fix/token-distribution-early-years`)
 
-Plan: [Kielipankki Korp backend: dates before the year 100 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years). Jira: none yet. SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81).
+Plan: [Kielipankki Korp backend: dates before the year 100 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years). Jira: [KP-12458](https://jira.eduuni.fi/browse/KP-12458). SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81).
 
 - **Problem:** period boundaries are kept as compact integers (`0001-03` at month granularity becomes `103`), and turning them back into dates restores only three-digit years. For years 1–99 at month and finer granularities, the periods are wrong (`0001-01` becomes `0101-01`) or the request fails with HTTP 500. A year-1 row together with undated data crashes even at the default year granularity. Year-0 dates count as undated at year granularity but give wrong periods at finer ones, and a row with only one date crashes `some_overlaps`. `/frequencies/time` shares the code. Korp 8.0 (KP production) and 8.2 have the same bugs.
 - **Fix:** pad the compact integers to the full width of the granularity before parsing; treat year-0 and half-dated rows as undated at every granularity; skip the empty segment between undated and dated periods in `build_token_periods()`. All changes are in `korp/api/routers/token_distribution.py`, with unit tests.
