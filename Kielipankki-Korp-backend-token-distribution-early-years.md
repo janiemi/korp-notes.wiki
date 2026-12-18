@@ -1,10 +1,10 @@
-# Kielipankki Korp backend: dates before the year 1000 in `/token-distribution`
+# Kielipankki Korp backend: dates before the year 100 in `/token-distribution`
 
 _Created by Claude (Opus 5.5) with Claude Code on 2026-12-17, from the code of `sb-dev` (`368cef1`), `future` (`9a0ecec`) and `master` (`52727d3`), with tests that ran the calculation functions directly, at Jyrki Niemi's request. Later edits may be by others._
 
 **This page covers the Korp backend only.** It is the plan for item 4 of [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features), the branch `fix/token-distribution-early-years`. The conventions of the [porting plan](Kielipankki-Korp-backend-porting-plan) for branches, commits, code style and checks apply. Line numbers refer to `sb-dev` at `368cef1` (2026-12-15) and go stale as `sb-dev` moves.
 
-Jira: none yet. SB issue: none yet.
+Jira: none yet. SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81) (opened 2026-12-18, from this plan; offers a PR next year).
 
 Scope (decided 2026-12-17): **SB `dev` only**, as a `fix/` branch for an SB PR. Korp 8.0 (`master`, KP production) and 8.2 (`future`, `dev-v8.2`) have the same bugs but are left as they are.
 
@@ -51,7 +51,7 @@ All code changes are in `korp/api/routers/token_distribution.py`; `/frequencies/
 - `git -C backend-wt/sb-dev fetch upstream`, and check that `upstream/dev` has not changed the code above since `368cef1`.
 - Create the worktree `backend-wt/token-distribution-early-years` on a new branch `fix/token-distribution-early-years` from `upstream/dev`. Copy `.env` from `backend-wt/sb-dev`, run `uv sync --group dev --all-extras`, and add the git-excluded `pyrightconfig.json`.
 
-### 1. Fixed-width compact boundaries (years 1–999)
+### 1. Fixed-width compact boundaries (years 1–99)
 
 - `_adjust_date(date_str, granularity, subtract)`: replace `"0" + date_str if len(date_str) % 2` with `date_str.zfill(g_config.digit_len)`.
 - `_compact_datetime(value)`: add a `granularity` parameter and pad with `zfill(_GRANULARITY[granularity].digit_len)`. Pass the granularity from both callers, `_format_period_start()` and `_format_period_end()`.

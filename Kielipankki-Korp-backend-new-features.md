@@ -9,7 +9,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16, from the code of `
 | 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; SB issue [#80](https://github.com/spraakbanken/korp-backend/issues/80) opened 2026-12-17, approach accepted by SB; not started |
 | 2 | [Structural attributes for aligned regions in parallel corpora](Kielipankki-Korp-backend-aligned-structs) | `feature/aligned-structs` | planned 2026-12-17; not started |
 | 3 | [Several aligned corpora per hit in parallel corpora](Kielipankki-Korp-backend-multiple-aligned) | `feature/multiple-aligned` | planned 2026-12-17; not started; to be done before item 2 |
-| 4 | [Dates before the year 1000 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years) | `fix/token-distribution-early-years` | planned 2026-12-17; not started |
+| 4 | [Dates before the year 100 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years) | `fix/token-distribution-early-years` | planned 2026-12-17; SB issue [#81](https://github.com/spraakbanken/korp-backend/issues/81) opened 2026-12-18; not started |
 
 
 ## 1. Unambiguous KWIC output with CQP’s separator options (`fix/kwic-separators`)
@@ -45,9 +45,9 @@ Plan: [Kielipankki Korp backend: several aligned corpora per hit in parallel cor
 - **Order:** after `fix/kwic-separators` (aligned test corpora) and before `feature/aligned-structs` (item 2).
 
 
-## 4. Dates before the year 1000 in `/token-distribution` (`fix/token-distribution-early-years`)
+## 4. Dates before the year 100 in `/token-distribution` (`fix/token-distribution-early-years`)
 
-Plan: [Kielipankki Korp backend: dates before the year 1000 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years). Jira: none yet. SB issue: none yet.
+Plan: [Kielipankki Korp backend: dates before the year 100 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years). Jira: none yet. SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81).
 
 - **Problem:** period boundaries are kept as compact integers (`0001-03` at month granularity becomes `103`), and turning them back into dates restores only three-digit years. For years 1–99 at month and finer granularities, the periods are wrong (`0001-01` becomes `0101-01`) or the request fails with HTTP 500. A year-1 row together with undated data crashes even at the default year granularity. Year-0 dates count as undated at year granularity but give wrong periods at finer ones, and a row with only one date crashes `some_overlaps`. `/frequencies/time` shares the code. Korp 8.0 (KP production) and 8.2 have the same bugs.
 - **Fix:** pad the compact integers to the full width of the granularity before parsing; treat year-0 and half-dated rows as undated at every granularity; skip the empty segment between undated and dated periods in `build_token_periods()`. All changes are in `korp/api/routers/token_distribution.py`, with unit tests.
