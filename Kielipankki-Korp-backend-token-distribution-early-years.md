@@ -4,9 +4,16 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-17, from the code of `
 
 **This page covers the Korp backend only.** It is the plan for item 4 of [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features), the branch `fix/token-distribution-early-years`. The conventions of the [porting plan](Kielipankki-Korp-backend-porting-plan) for branches, commits, code style and checks apply. Line numbers refer to `sb-dev` at `368cef1` (2026-12-15) and go stale as `sb-dev` moves.
 
-Jira: [KP-12458](https://jira.eduuni.fi/browse/KP-12458). SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81) (opened 2026-12-18, from this plan; offers a PR next year).
+Jira: [KP-12458](https://jira.eduuni.fi/browse/KP-12458) (closed 2026-12-23). SB issue: [#81](https://github.com/spraakbanken/korp-backend/issues/81) (opened 2026-12-18, from this plan; closed 2026-12-21).
 
 Scope (decided 2026-12-17): **SB `dev` only**, as a `fix/` branch for an SB PR. Korp 8.0 (`master`, KP production) and 8.2 (`future`, `dev-v8.2`) have the same bugs but are left as they are.
+
+**Status (2026-12-23): fixed by SB; the branch `fix/token-distribution-early-years` is not needed.** Martin Hammarstedt implemented the proposed fix himself in SB `dev` on 2026-12-21 and closed issue #81. The rest of this page is kept as the record of the investigation and the plan. SB’s commits:
+
+- `296ceb8` “Fix early-year and undated periods in time statistics”: steps 1–3 below in one commit, with the tests in a new file `tests/unit/test_time_periods.py` (not `test_token_distribution.py`). `_adjust_date()` was folded into `shift_period_boundary()`, which now takes the integer, and `normalize_token_intervals()` makes a row undated if either of its dates is missing.
+- `e877d8b` “Support unpadded years in CWB dates and corpus metadata”, beyond the plan: `/frequencies/time` pads all-digit CWB date values with 1–3-digit years to eight digits (`_frequency_time_rows()`) and corpus `first_date` and `last_date` to four-digit years (`_parse_corpus_date()`). As all dates now arrive padded, `shorten_date()` was replaced by `int(date[:digit_len])`, unlike step 1, which kept it.
+
+Checked on 2026-12-23 against SB `dev` `a657279`: every case in the table under Problem gives correct dates or is undated (with the scripts used for the table), and the 20 tests of `tests/unit/test_time_periods.py` pass.
 
 ## Problem
 
