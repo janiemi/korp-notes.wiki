@@ -126,7 +126,7 @@ A scratch pair (`SRC` aligned to `TGT`: 1:1, 2:1, unaligned and 1:1 beads) was u
 
 ## Proposed commit series
 
-1. Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`), unless `fix/kwic-separators` has added it already.
+1. ~~Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`).~~ Done in `fix/kwic-separators` (`3155f9d` in SB `dev`), with the aligned test corpora `testcorpus8` and `testcorpus9`.
 2. Make `query_parse_lines` stop at `.EOL.` (no behaviour change).
 3. Ignore missing attributes in `tabulate` in `run_cqp` when `ignore_missing_display_attributes` is set.
 4. Add `aligned_structs` to `/concordance` rows: CQP commands, reading the output, response model, route description, tests and a CHANGELOG entry.
@@ -134,7 +134,7 @@ A scratch pair (`SRC` aligned to `TGT`: 1:1, 2:1, unaligned and 1:1 beads) was u
 ## Order and dependencies
 
 - Independent of the plugin work.
-- `fix/kwic-separators` changes `query_corpus` and `query_parse_lines` too, and both need aligned test corpora: do this branch after it, or expect conflicts in those places. PR #79 (`feature/secondary-contexts`) changes the same file.
+- `fix/kwic-separators` (PR #82) and PR #79 (`feature/secondary-contexts`) changed `query_corpus` and `query_parse_lines`; both were merged into SB `dev` on 2026-12-21, so base this branch on `dev` from then on.
 - Do this branch after `feature/multiple-aligned`, which changes the handling of aligned corpora in `query_corpus`, so that the commands are written with the loop over aligned corpora from the start.
 - On the Flask `future` branch (Korp 8.2) the same code is in `korp/views/query.py` (`query_corpus` and `query_parse_lines`), with `show_struct` as the parameter name; a backport is straightforward if KP needs this before Korp 9.
 
@@ -148,4 +148,4 @@ A scratch pair (`SRC` aligned to `TGT`: 1:1, 2:1, unaligned and 1:1 beads) was u
 
 - Should KP need this in the interim deployment (`kp/deploy`, Flask), or only after the move to Korp 9?
 - Value for an undefined structure in `tabulate`: to be checked and converted consistently with `structs`.
-- Raise the minimum CWB version to 3.4.15 for this, or accept missing values with older versions? `fix/kwic-separators` proposes 3.4.25 anyway.
+- Raise the minimum CWB version to 3.4.15 for this, or accept missing values with older versions? `fix/kwic-separators` raised the minimum to 3.4.25 anyway (merged 2026-12-21), so the question is moot.

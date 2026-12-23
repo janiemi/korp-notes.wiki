@@ -142,14 +142,14 @@ The scratch triple used on 2026-12-17: `SRC` (5 sentences, two texts) aligned to
 
 ## Proposed commit series
 
-1. Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`), unless `fix/kwic-separators` has added it already.
+1. ~~Support aligned corpora in the test corpus encoding (`tests/corpusutils.py`).~~ Done in `fix/kwic-separators` (`3155f9d` in SB `dev`), with the aligned test corpora `testcorpus8` and `testcorpus9`.
 2. Support several aligned corpora in a `corpora` entry: `query_corpus`, the order of `aligned`, route description, tests and a CHANGELOG entry.
 
 ## Order and dependencies
 
-- After `fix/kwic-separators`, which changes the same functions and adds aligned test corpora.
+- After `fix/kwic-separators`, which changes the same functions and adds aligned test corpora: merged into SB `dev` on 2026-12-21 (PR #82).
 - Before `feature/aligned-structs` (item 2), so that it is written with the loop over aligned corpora from the start; the backend change here is small.
-- PR #79 (`feature/secondary-contexts`) changes the same file.
+- PR #79 (`feature/secondary-contexts`) changes the same file: merged into SB `dev` on 2026-12-21.
 - On the Flask `future` branch (Korp 8.2) the same code is in `korp/views/query.py` (`linked[1]` at lines 421–428; the parsing at 701–702); a backport is straightforward if KP needs this before Korp 9.
 
 ## For SB (the issue and the PR description)

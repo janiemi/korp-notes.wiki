@@ -4,7 +4,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16 (moved from [new fe
 
 **This page covers the Korp backend only.** It is the plan for item 1 of [Kielipankki Korp backend: new features](Kielipankki-Korp-backend-new-features), the branch `fix/kwic-separators`. The conventions of the [porting plan](Kielipankki-Korp-backend-porting-plan) for branches, commits, code style and checks apply. Line numbers refer to `sb-dev` at `368cef1` (2026-12-15) and go stale as `sb-dev` moves.
 
-Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). SB issue: [#80](https://github.com/spraakbanken/korp-backend/issues/80) (opened 2026-12-17, from this plan). Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
+Jira: [KP-12446](https://jira.eduuni.fi/browse/KP-12446). SB issue: [#80](https://github.com/spraakbanken/korp-backend/issues/80) (opened 2026-12-17, from this plan; closed 2026-12-21). SB PR: [#82](https://github.com/spraakbanken/korp-backend/pull/82), **merged** 2026-12-21. Related: the `charcoder` port in the porting plan ([KP-12264](https://jira.eduuni.fi/browse/KP-12264)).
 
 A `fix/` branch, as it fixes rows that are dropped or parsed wrongly; to SB it is a bug fix, even though KP has worked around the bug with `charcoder` instead of fixing it.
 
@@ -181,7 +181,7 @@ Updated on 2026-12-18 after SB’s decisions. Commits 1–5 and 7–8 were imple
 
 The rejection of character contexts is a commit in PR #79 instead (see Design), and the former commit for handling them was dropped. Commits 1–3 could be a `test/` PR of their own, if SB prefers smaller PRs.
 
-**Status (2026-12-19):** committed and reviewed with `/review-changes` on 2026-12-18, then rebuilt on PR #79 `7c2b526` on 2026-12-18–19 (see “Order and dependencies”). The review added an eighth commit, a startup check of the CQP version, kept separate so that SB can reject it on its own. Opened as SB PR [#82](https://github.com/spraakbanken/korp-backend/pull/82) on 2026-12-19, with the aligned test corpus `testcorpus9` in Swedish. The commits, on `7c2b526`:
+**Status (2026-12-19):** committed and reviewed with `/review-changes` on 2026-12-18, then rebuilt on PR #79 `7c2b526` on 2026-12-18–19 (see “Order and dependencies”). The review added an eighth commit, a startup check of the CQP version, kept separate so that SB can reject it on its own. Opened as SB PR [#82](https://github.com/spraakbanken/korp-backend/pull/82) on 2026-12-19, with the aligned test corpus `testcorpus9` in Swedish. After PR #79 was merged (2026-12-21, as `70db919`, `30bfcf1`, `c94dd61`, `3727082`), PR #82 conflicted with it, as it contained PR #79’s commits; Jyrki Niemi rebased it onto SB’s `dev` (head `6a0c18a`), and SB rebase-merged it the same day as `76fc0a3`, `3155f9d`, `ada01e0`, `b6965cd`, `3c26b18`, `0662d42`, `3003581`, `35e2fb4`, without changes. The commits as opened, on `7c2b526`:
 
 1. `4259248` tests: Re-encode outdated cached test corpora from scratch
 2. `eec2abd` tests: Support aligned corpora in test corpus encoding

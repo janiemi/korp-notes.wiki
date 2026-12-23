@@ -6,7 +6,7 @@ _Created by Claude (Opus 5.5) with Claude Code on 2026-12-16, from the code of `
 
 | # | Feature | Branch | Status |
 |---|---|---|---|
-| 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; SB issue [#80](https://github.com/spraakbanken/korp-backend/issues/80) opened 2026-12-17, approach accepted by SB; not started |
+| 1 | [Unambiguous KWIC output with CQP’s separator options](Kielipankki-Korp-backend-KWIC-separators) | `fix/kwic-separators` | planned 2026-12-16; SB issue [#80](https://github.com/spraakbanken/korp-backend/issues/80) opened 2026-12-17, approach accepted by SB; done: PR [#82](https://github.com/spraakbanken/korp-backend/pull/82) merged by SB on 2026-12-21 |
 | 2 | [Structural attributes for aligned regions in parallel corpora](Kielipankki-Korp-backend-aligned-structs) | `feature/aligned-structs` | planned 2026-12-17; not started |
 | 3 | [Several aligned corpora per hit in parallel corpora](Kielipankki-Korp-backend-multiple-aligned) | `feature/multiple-aligned` | planned 2026-12-17; not started; to be done before item 2 |
 | 4 | [Dates before the year 100 in `/token-distribution`](Kielipankki-Korp-backend-token-distribution-early-years) | `fix/token-distribution-early-years` | planned 2026-12-17; SB issue [#81](https://github.com/spraakbanken/korp-backend/issues/81) opened 2026-12-18; not started |
